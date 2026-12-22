@@ -152,10 +152,10 @@ export function Register() {
   if (step === "verify") {
     return (
       <section
-        className="mx-auto w-full max-w-md py-4 sm:py-8"
+        className="mx-auto w-full max-w-md py-2 sm:py-8"
         aria-labelledby="verify-heading"
       >
-        <Card className="shadow-sm [--card-spacing:--spacing(6)]">
+        <Card className="shadow-sm [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]">
           <CardHeader className="gap-1.5">
             <div className="mb-1 flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
               <MailCheckIcon className="size-5" aria-hidden="true" />
@@ -248,7 +248,7 @@ export function Register() {
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="px-2 text-muted-foreground"
+                className="h-10 px-2.5 text-muted-foreground sm:h-8"
                 onClick={() => {
                   setStep("register");
                   setError(null);
@@ -265,7 +265,7 @@ export function Register() {
                 size="sm"
                 disabled={isResending || cooldown > 0}
                 onClick={handleResendCode}
-                className="px-2"
+                className="h-10 px-2.5 sm:h-8"
               >
                 {isResending
                   ? "Sending…"
@@ -277,15 +277,14 @@ export function Register() {
           </CardContent>
 
           <CardFooter className="justify-center text-sm text-muted-foreground">
-            <span>
-              Already verified?{" "}
+            <span className="inline-flex flex-wrap items-center justify-center gap-1">
+              Already verified?
               <Link
                 to="/login"
-                className="font-medium text-primary underline-offset-4 hover:underline"
+                className="inline-flex min-h-10 items-center -my-2 px-1 font-medium text-primary underline-offset-4 hover:underline sm:min-h-0 sm:my-0"
               >
                 Log in
               </Link>
-              .
             </span>
           </CardFooter>
         </Card>
@@ -295,10 +294,10 @@ export function Register() {
 
   return (
     <section
-      className="mx-auto w-full max-w-md py-4 sm:py-8"
+      className="mx-auto w-full max-w-md py-2 sm:py-8"
       aria-labelledby="register-heading"
     >
-      <Card className="shadow-sm [--card-spacing:--spacing(6)]">
+      <Card className="shadow-sm [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]">
         <CardHeader className="gap-1.5">
           <div className="mb-1 flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <UserPlusIcon className="size-5" aria-hidden="true" />
@@ -411,15 +410,14 @@ export function Register() {
         </CardContent>
 
         <CardFooter className="justify-center text-sm text-muted-foreground">
-          <span>
-            Already have an account?{" "}
+          <span className="inline-flex flex-wrap items-center justify-center gap-1">
+            Already have an account?
             <Link
               to="/login"
-              className="font-medium text-primary underline-offset-4 hover:underline"
+              className="inline-flex min-h-10 items-center -my-2 px-1 font-medium text-primary underline-offset-4 hover:underline sm:min-h-0 sm:my-0"
             >
               Log in
             </Link>
-            .
           </span>
         </CardFooter>
       </Card>

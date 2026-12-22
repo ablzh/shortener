@@ -4,12 +4,17 @@ import { MotionConfig } from "motion/react";
 import { LayoutDashboardIcon, Link2Icon, LogOutIcon } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { clearToken, useIsAuthenticated } from "@/auth/token";
 
 function navLinkClass({ isActive }: { isActive: boolean }) {
   return cn(
-    "inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+    "inline-flex min-h-10 sm:min-h-9 items-center gap-1 sm:gap-1.5 rounded-lg px-2 sm:px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
     isActive
       ? "bg-accent text-foreground font-semibold shadow-[inset_0_-2px_0_var(--primary)]"
       : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -30,11 +35,11 @@ export function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="relative flex min-h-dvh flex-col bg-background text-foreground">
-        <header className="sticky top-0 z-40 border-b border-border/80 bg-background/80 backdrop-blur-md">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-6">
+        <header className="sticky top-0 z-40 border-b border-border/80 bg-background/85 backdrop-blur-md">
+          <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:h-15 sm:px-6">
             <Link
               to="/"
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg text-base font-semibold tracking-tight text-foreground transition-opacity hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg text-base font-semibold tracking-tight text-foreground transition-opacity hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none sm:gap-2"
             >
               <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
                 <Link2Icon className="size-4" aria-hidden="true" />
@@ -43,37 +48,49 @@ export function App() {
             </Link>
 
             <nav
-              className="flex flex-wrap items-center gap-1.5 sm:gap-2"
+              className="flex shrink-0 items-center gap-1 sm:gap-2"
               aria-label="Main navigation"
             >
-              <NavLink to="/" end className={navLinkClass}>
+              <NavLink
+                to="/"
+                end
+                className={(props) =>
+                  cn(navLinkClass(props), "hidden sm:inline-flex")
+                }
+              >
                 Shorten
               </NavLink>
               {isAuthenticated ? (
                 <>
                   <NavLink to="/dashboard" className={navLinkClass}>
                     <LayoutDashboardIcon
-                      className="size-4"
+                      className="size-4 shrink-0"
                       aria-hidden="true"
                     />
-                    Dashboard
+                    <span>Dashboard</span>
                   </NavLink>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={handleLogout}
-                    className="h-11 px-3 sm:h-9"
-                  >
-                    <LogOutIcon className="size-4" aria-hidden="true" />
-                    Log out
-                  </Button>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={handleLogout}
+                        aria-label="Log out"
+                        className="size-10 px-0 sm:h-9 sm:w-auto sm:px-3"
+                      >
+                        <LogOutIcon className="size-4" aria-hidden="true" />
+                        <span className="sr-only sm:not-sr-only">Log out</span>
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent className="sm:hidden">Log out</TooltipContent>
+                  </Tooltip>
                 </>
               ) : (
                 <>
                   <NavLink to="/login" className={navLinkClass}>
                     Log in
                   </NavLink>
-                  <Button asChild className="h-11 px-3.5 sm:h-9">
+                  <Button asChild className="h-10 px-3 sm:h-9 sm:px-3.5">
                     <NavLink to="/register">Sign up</NavLink>
                   </Button>
                 </>
@@ -83,18 +100,20 @@ export function App() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-6 sm:px-6 sm:py-10">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-5 sm:px-6 sm:py-10">
           <Outlet />
         </main>
 
         <footer className="border-t border-border/70 bg-background/60 backdrop-blur-xs">
-          <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-3 py-6 text-sm text-muted-foreground sm:flex-row sm:px-6">
-            <div className="flex items-center gap-2.5">
-              <span className="flex size-6 items-center justify-center rounded-md bg-primary/12 text-primary">
-                <Link2Icon className="size-3.5" aria-hidden="true" />
-              </span>
-              <span className="font-medium text-foreground">Shortener</span>
-              <span aria-hidden="true" className="text-border">
+          <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-3 py-5 text-sm text-muted-foreground sm:flex-row sm:px-6 sm:py-6">
+            <div className="flex flex-col items-center gap-1 text-center sm:flex-row sm:gap-2.5 sm:text-left">
+              <div className="inline-flex items-center gap-2">
+                <span className="flex size-6 items-center justify-center rounded-md bg-primary/12 text-primary">
+                  <Link2Icon className="size-3.5" aria-hidden="true" />
+                </span>
+                <span className="font-medium text-foreground">Shortener</span>
+              </div>
+              <span aria-hidden="true" className="hidden text-border sm:inline">
                 ·
               </span>
               <span className="text-xs">
@@ -102,17 +121,17 @@ export function App() {
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4 text-xs font-medium">
+            <div className="flex flex-wrap items-center justify-center gap-1 text-xs font-medium sm:gap-2">
               <Link
                 to="/"
-                className="transition-colors hover:text-foreground focus-visible:text-foreground"
+                className="inline-flex min-h-10 items-center rounded-md px-2.5 transition-colors hover:text-foreground focus-visible:text-foreground sm:min-h-8"
               >
                 Shorten
               </Link>
               {isAuthenticated ? (
                 <Link
                   to="/dashboard"
-                  className="transition-colors hover:text-foreground focus-visible:text-foreground"
+                  className="inline-flex min-h-10 items-center rounded-md px-2.5 transition-colors hover:text-foreground focus-visible:text-foreground sm:min-h-8"
                 >
                   Dashboard
                 </Link>
@@ -120,13 +139,13 @@ export function App() {
                 <>
                   <Link
                     to="/login"
-                    className="transition-colors hover:text-foreground focus-visible:text-foreground"
+                    className="inline-flex min-h-10 items-center rounded-md px-2.5 transition-colors hover:text-foreground focus-visible:text-foreground sm:min-h-8"
                   >
                     Log in
                   </Link>
                   <Link
                     to="/register"
-                    className="transition-colors hover:text-foreground focus-visible:text-foreground"
+                    className="inline-flex min-h-10 items-center rounded-md px-2.5 transition-colors hover:text-foreground focus-visible:text-foreground sm:min-h-8"
                   >
                     Sign up
                   </Link>

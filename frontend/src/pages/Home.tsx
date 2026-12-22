@@ -82,6 +82,10 @@ export function Home() {
   const [created, setCreated] = useState<LinkResponse | null>(null);
   const [copied, setCopied] = useState(false);
   const isAuthenticated = useIsAuthenticated();
+  const sampleShortLink =
+    typeof window !== "undefined" && window.location.host
+      ? `${window.location.host}/s/demo`
+      : "ablzh.dev/s/demo";
 
   const shortenMutation = useMutation({
     mutationFn: (url: string) => createLink({ original_url: url }),
@@ -204,7 +208,7 @@ export function Home() {
                   id="guest-url"
                   name="original_url"
                   type="url"
-                  placeholder="https://example.com/your-long-url"
+                  placeholder="https://example.com/article"
                   autoCorrect="off"
                   autoCapitalize="none"
                   spellCheck={false}
@@ -314,9 +318,9 @@ export function Home() {
                       href={`/s/${created.slug}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex w-fit max-w-full items-center gap-1.5 font-mono text-base font-semibold text-primary underline-offset-4 hover:underline sm:text-lg"
+                      className="inline-flex w-fit max-w-full items-center gap-1.5 font-mono text-base font-semibold break-all text-primary underline-offset-4 hover:underline sm:text-lg"
                     >
-                      <span className="truncate">{created.short_url}</span>
+                      <span>{created.short_url}</span>
                       <ExternalLinkIcon
                         className="size-4 shrink-0"
                         aria-hidden="true"
@@ -331,12 +335,12 @@ export function Home() {
                     Destination: {created.original_url}
                   </p>
 
-                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <div className="grid grid-cols-2 gap-2 pt-0.5 sm:flex sm:flex-wrap sm:items-center">
                     <Button
                       type="button"
                       size="default"
                       onClick={handleCopy}
-                      className="h-9 px-3.5"
+                      className="col-span-2 h-10 px-3.5 sm:col-span-1 sm:h-9"
                     >
                       {copied ? (
                         <>
@@ -354,7 +358,7 @@ export function Home() {
                       asChild
                       variant="outline"
                       size="default"
-                      className="h-9 px-3.5"
+                      className="h-10 px-3 sm:h-9 sm:px-3.5"
                     >
                       <a
                         href={`/qr/${created.slug}`}
@@ -368,7 +372,7 @@ export function Home() {
                       asChild
                       variant="outline"
                       size="default"
-                      className="h-9 px-3.5"
+                      className="h-10 px-3 sm:h-9 sm:px-3.5"
                     >
                       <Link to={`/preview/${created.slug}`}>
                         <ShieldCheckIcon
@@ -405,35 +409,47 @@ export function Home() {
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.2 }}
                 aria-label="Example shortened link preview"
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200/75 bg-zinc-50/75 px-3.5 py-2.5 dark:border-white/8 dark:bg-zinc-950/55"
+                className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200/75 bg-zinc-50/75 px-3 py-2.5 sm:px-3.5 dark:border-white/8 dark:bg-zinc-950/55"
               >
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-zinc-200/80 bg-white text-blue-600 shadow-2xs dark:border-white/10 dark:bg-zinc-900 dark:text-blue-400">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+                  <div className="hidden size-9 shrink-0 items-center justify-center rounded-lg border border-zinc-200/80 bg-white text-blue-600 shadow-2xs sm:flex dark:border-white/10 dark:bg-zinc-900 dark:text-blue-400">
                     <Link2Icon className="size-4" aria-hidden="true" />
                   </div>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-sm font-semibold text-foreground">
-                        short.ly/demo
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                      <span className="truncate font-mono text-xs font-semibold text-foreground sm:text-sm">
+                        {sampleShortLink}
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-full border border-zinc-200/80 bg-white px-2 py-0.5 text-[11px] font-medium text-muted-foreground dark:border-white/10 dark:bg-zinc-900">
+                      <span className="hidden items-center gap-1 rounded-full border border-zinc-200/80 bg-white px-2 py-0.5 text-[11px] font-medium text-muted-foreground sm:inline-flex dark:border-white/10 dark:bg-zinc-900">
                         <CopyIcon className="size-3" aria-hidden="true" />
                         Copy
                       </span>
-                      <span className="hidden rounded-full border border-blue-500/20 bg-blue-500/10 px-2 py-0.5 text-[11px] font-medium text-blue-700 sm:inline-flex dark:text-blue-300">
+                      <span className="inline-flex rounded-full border border-blue-500/20 bg-blue-500/10 px-2 py-0.5 text-[10px] font-medium text-blue-700 sm:text-[11px] dark:text-blue-300">
                         Example
                       </span>
                     </div>
-                    <p className="truncate text-xs text-muted-foreground">
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
                       https://example.com/product-launch
                     </p>
+                    <div className="mt-1.5 flex items-center gap-2 sm:hidden">
+                      <Badge
+                        variant="outline"
+                        className="gap-1 border-zinc-200/90 bg-white font-mono text-[11px] tabular-nums dark:border-white/10 dark:bg-zinc-900"
+                      >
+                        <BarChart3Icon
+                          className="size-3 text-blue-600 dark:text-blue-400"
+                          aria-hidden="true"
+                        />
+                        1,248 clicks
+                      </Badge>
+                    </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2.5">
+                <div className="flex shrink-0 items-center gap-2.5">
                   <Badge
                     variant="outline"
-                    className="gap-1.5 border-zinc-200/90 bg-white font-mono text-xs tabular-nums dark:border-white/10 dark:bg-zinc-900"
+                    className="hidden gap-1.5 border-zinc-200/90 bg-white font-mono text-xs tabular-nums sm:inline-flex dark:border-white/10 dark:bg-zinc-900"
                   >
                     <BarChart3Icon
                       className="size-3 text-blue-600 dark:text-blue-400"
@@ -442,7 +458,7 @@ export function Home() {
                     1,248 clicks
                   </Badge>
                   <div className="rounded-lg border border-zinc-200 bg-white p-1 shadow-2xs">
-                    <StylizedMiniQr className="block size-9" />
+                    <StylizedMiniQr className="block size-10 sm:size-9" />
                   </div>
                 </div>
               </motion.div>

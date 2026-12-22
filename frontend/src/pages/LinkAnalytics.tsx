@@ -1,11 +1,13 @@
-import { useCallback, useState } from "react";
-import type { ReactNode } from "react";
+import { useCallback, useRef, useState } from "react";
+import type { PointerEvent, ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ActivityIcon,
   ArrowLeftIcon,
   CalendarClockIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   CompassIcon,
   DownloadIcon,
   ExternalLinkIcon,
@@ -94,6 +96,7 @@ export function LinkAnalytics() {
   const numericId = Number(id);
   const validId = Number.isInteger(numericId) && numericId > 0;
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const chartTrackRef = useRef<HTMLDivElement>(null);
   const { status: realtimeStatus, highlightedIds } = useRealtime();
 
   const { data, isLoading, error } = useQuery({
@@ -194,25 +197,61 @@ export function LinkAnalytics() {
   const midDate =
     data.daily_clicks[Math.floor(data.daily_clicks.length / 2)]?.date ?? "";
   const lastDate = data.daily_clicks[data.daily_clicks.length - 1]?.date ?? "";
+  const dailyClicks = data.daily_clicks;
+  const inspectedIndex = selectedDate
+    ? dailyClicks.findIndex((point) => point.date === selectedDate)
+    : -1;
   const inspectedPoint =
-    data.daily_clicks.find((point) => point.date === selectedDate) ?? null;
+    inspectedIndex >= 0 ? dailyClicks[inspectedIndex] : null;
   const isHighlighted = highlightedIds.has(data.link.id);
 
+  function selectByPointer(e: PointerEvent<HTMLDivElement>) {
+    const track = chartTrackRef.current;
+    if (!track || dailyClicks.length === 0) return;
+    const rect = track.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.min(
+      0.9999,
+      Math.max(0, (e.clientX - rect.left) / rect.width),
+    );
+    const idx = Math.floor(ratio * dailyClicks.length);
+    const point = dailyClicks[idx];
+    if (point) {
+      setSelectedDate(point.date);
+    }
+  }
+
+  function stepSelectedDay(delta: -1 | 1) {
+    if (dailyClicks.length === 0) return;
+    if (inspectedIndex === -1) {
+      const target =
+        delta < 0 ? dailyClicks[dailyClicks.length - 1] : dailyClicks[0];
+      if (target) setSelectedDate(target.date);
+      return;
+    }
+    const nextIdx = Math.min(
+      dailyClicks.length - 1,
+      Math.max(0, inspectedIndex + delta),
+    );
+    const nextPoint = dailyClicks[nextIdx];
+    if (nextPoint) setSelectedDate(nextPoint.date);
+  }
+
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5 sm:gap-6">
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 flex-col gap-2">
           <Link
             to="/dashboard"
-            className="inline-flex w-fit items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+            className="inline-flex min-h-10 w-fit items-center gap-1.5 -my-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground sm:min-h-0 sm:my-0"
           >
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
             Back to Dashboard
           </Link>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-semibold tracking-tight break-words sm:text-3xl">
               {data.link.title || `/s/${data.link.slug}`}
             </h1>
             <LinkStatusBadge status={data.link.status} />
@@ -223,9 +262,9 @@ export function LinkAnalytics() {
             href={`/s/${data.link.slug}`}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex w-fit max-w-full items-center gap-1.5 font-mono text-sm font-medium text-primary underline-offset-4 hover:underline"
+            className="inline-flex w-fit max-w-full items-center gap-1.5 font-mono text-sm font-medium break-all text-primary underline-offset-4 hover:underline"
           >
-            <span className="truncate">{data.link.short_url}</span>
+            <span>{data.link.short_url}</span>
             <ExternalLinkIcon
               className="size-3.5 shrink-0"
               aria-hidden="true"
@@ -237,21 +276,31 @@ export function LinkAnalytics() {
           </p>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Button asChild variant="outline" size="default" className="h-9">
+        <div className="grid w-full shrink-0 grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+          <Button
+            asChild
+            variant="outline"
+            size="default"
+            className="h-10 w-full sm:h-9 sm:w-auto"
+          >
             <Link to={`/preview/${data.link.slug}`}>
               <ShieldCheckIcon className="size-4" aria-hidden="true" />
               Safe preview
             </Link>
           </Button>
           {data.link.status === "active" && (
-            <Button asChild variant="outline" size="default" className="h-9">
+            <Button
+              asChild
+              variant="outline"
+              size="default"
+              className="h-10 w-full sm:h-9 sm:w-auto"
+            >
               <a
                 href={`/qr/${data.link.slug}`}
                 download={`${data.link.slug}.svg`}
               >
                 <DownloadIcon className="size-4" aria-hidden="true" />
-                Download QR SVG
+                Download QR
               </a>
             </Button>
           )}
@@ -260,18 +309,18 @@ export function LinkAnalytics() {
 
       {/* KPI Grid */}
       <section
-        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+        className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4"
         aria-label="Summary metrics"
       >
         <Card
           className={cn(
-            "shadow-sm transition-colors duration-700 [--card-spacing:--spacing(5)]",
+            "shadow-sm transition-colors duration-700 [--card-spacing:--spacing(4)] sm:[--card-spacing:--spacing(5)]",
             isHighlighted && "ring-blue-500/40 dark:ring-blue-400/40",
           )}
         >
           <CardHeader className="pb-1">
             <CardDescription className="text-xs font-medium">
-              Clicks (Last 30 Days)
+              Clicks (30d)
             </CardDescription>
             <CardAction>
               <MousePointerClickIcon
@@ -283,7 +332,7 @@ export function LinkAnalytics() {
           <CardContent>
             <div
               className={cn(
-                "font-mono text-3xl font-bold tracking-tight tabular-nums transition-colors duration-500",
+                "font-mono text-2xl font-bold tracking-tight tabular-nums transition-colors duration-500 sm:text-3xl",
                 isHighlighted && "text-primary",
               )}
             >
@@ -292,10 +341,10 @@ export function LinkAnalytics() {
           </CardContent>
         </Card>
 
-        <Card className="shadow-sm [--card-spacing:--spacing(5)]">
+        <Card className="shadow-sm [--card-spacing:--spacing(4)] sm:[--card-spacing:--spacing(5)]">
           <CardHeader className="pb-1">
             <CardDescription className="text-xs font-medium">
-              Unique Visitors (30 Days)
+              Unique Visitors
             </CardDescription>
             <CardAction>
               <UsersIcon
@@ -305,7 +354,7 @@ export function LinkAnalytics() {
             </CardAction>
           </CardHeader>
           <CardContent>
-            <div className="font-mono text-3xl font-bold tracking-tight tabular-nums">
+            <div className="font-mono text-2xl font-bold tracking-tight tabular-nums sm:text-3xl">
               {data.unique_visitors}
             </div>
           </CardContent>
@@ -313,13 +362,13 @@ export function LinkAnalytics() {
 
         <Card
           className={cn(
-            "shadow-sm transition-colors duration-700 [--card-spacing:--spacing(5)]",
+            "shadow-sm transition-colors duration-700 [--card-spacing:--spacing(4)] sm:[--card-spacing:--spacing(5)]",
             isHighlighted && "ring-blue-500/40 dark:ring-blue-400/40",
           )}
         >
           <CardHeader className="pb-1">
             <CardDescription className="text-xs font-medium">
-              Total Lifetime Clicks
+              Lifetime Clicks
             </CardDescription>
             <CardAction>
               <ActivityIcon
@@ -331,13 +380,13 @@ export function LinkAnalytics() {
           <CardContent>
             <div
               className={cn(
-                "font-mono text-3xl font-bold tracking-tight tabular-nums transition-colors duration-500",
+                "font-mono text-2xl font-bold tracking-tight tabular-nums transition-colors duration-500 sm:text-3xl",
                 isHighlighted && "text-primary",
               )}
             >
               {data.link.clicks_count}
               {data.link.max_clicks !== null ? (
-                <span className="text-base font-normal text-muted-foreground">
+                <span className="text-sm font-normal text-muted-foreground sm:text-base">
                   {" "}
                   / {data.link.max_clicks}
                 </span>
@@ -346,7 +395,7 @@ export function LinkAnalytics() {
           </CardContent>
         </Card>
 
-        <Card className="shadow-sm [--card-spacing:--spacing(5)]">
+        <Card className="shadow-sm [--card-spacing:--spacing(4)] sm:[--card-spacing:--spacing(5)]">
           <CardHeader className="pb-1">
             <CardDescription className="text-xs font-medium">
               Expiration
@@ -359,7 +408,7 @@ export function LinkAnalytics() {
             </CardAction>
           </CardHeader>
           <CardContent>
-            <div className="pt-1 text-base font-semibold">
+            <div className="pt-0.5 text-sm font-semibold leading-snug sm:pt-1 sm:text-base">
               {data.link.expires_at
                 ? new Date(data.link.expires_at).toLocaleString()
                 : "Never"}
@@ -370,16 +419,25 @@ export function LinkAnalytics() {
 
       {/* 30-Day Interactive Bar Chart */}
       <Card
-        className="shadow-sm [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]"
+        className="shadow-sm [--card-spacing:--spacing(4)] sm:[--card-spacing:--spacing(6)]"
         aria-labelledby="daily-chart-heading"
       >
-        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-col gap-1">
+        <CardHeader className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
             <CardTitle>
               <h2 id="daily-chart-heading" className="text-base font-semibold">
-                Daily Clicks (Last 30 Days, UTC)
+                Daily Clicks (30d, UTC)
               </h2>
             </CardTitle>
+            <Badge
+              variant="secondary"
+              className="w-fit shrink-0 font-mono tabular-nums"
+            >
+              Peak: {maxDaily === 1 && data.total_clicks === 0 ? 0 : maxDaily}/day
+            </Badge>
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
             <p
               className="min-h-5 text-xs text-muted-foreground"
               aria-live="polite"
@@ -396,13 +454,36 @@ export function LinkAnalytics() {
                   click{inspectedPoint.clicks === 1 ? "" : "s"}
                 </>
               ) : (
-                "Select or hover any bar to inspect daily clicks."
+                "Tap, drag, or use arrows to inspect daily clicks."
               )}
             </p>
+            <div className="flex shrink-0 items-center gap-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Previous day"
+                disabled={inspectedIndex === 0}
+                onClick={() => stepSelectedDay(-1)}
+                className="size-9 sm:size-7"
+              >
+                <ChevronLeftIcon className="size-4" aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Next day"
+                disabled={
+                  inspectedIndex === data.daily_clicks.length - 1
+                }
+                onClick={() => stepSelectedDay(1)}
+                className="size-9 sm:size-7"
+              >
+                <ChevronRightIcon className="size-4" aria-hidden="true" />
+              </Button>
+            </div>
           </div>
-          <Badge variant="secondary" className="w-fit font-mono tabular-nums">
-            Peak: {maxDaily === 1 && data.total_clicks === 0 ? 0 : maxDaily}/day
-          </Badge>
         </CardHeader>
 
         <CardContent className="flex flex-col gap-2">
@@ -419,7 +500,18 @@ export function LinkAnalytics() {
             </div>
 
             <div
-              className="relative grid h-48 grid-cols-[repeat(30,minmax(5px,1fr))] items-end gap-1 pt-3 pb-1 sm:gap-1.5"
+              ref={chartTrackRef}
+              onPointerDown={(e) => {
+                if (e.pointerType !== "mouse") {
+                  selectByPointer(e);
+                }
+              }}
+              onPointerMove={(e) => {
+                if (e.buttons > 0 || e.pointerType === "touch") {
+                  selectByPointer(e);
+                }
+              }}
+              className="relative grid h-48 touch-pan-y grid-cols-[repeat(30,minmax(5px,1fr))] items-end gap-1 pt-3 pb-1 select-none sm:gap-1.5"
               role="group"
               aria-label={`Daily clicks over the last 30 days totaling ${data.total_clicks} clicks`}
             >

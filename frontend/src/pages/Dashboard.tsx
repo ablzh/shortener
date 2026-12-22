@@ -608,7 +608,7 @@ export function Dashboard() {
                   <SelectTrigger
                     id="filter-status"
                     aria-label="Status"
-                    className="h-10 w-full sm:h-9"
+                    className="w-full data-[size=default]:h-10 sm:data-[size=default]:h-9"
                   >
                     <SelectValue placeholder="All statuses" />
                   </SelectTrigger>
@@ -854,19 +854,22 @@ export function Dashboard() {
               </div>
 
               {/* Mobile & Tablet Stacked Cards */}
-              <ul className="grid gap-3 lg:hidden" aria-label="Your short links">
+              <ul
+                className="flex flex-col gap-3 lg:hidden"
+                aria-label="Your short links"
+              >
                 {pageData.items.map((link) => {
                   const isHighlighted = highlightedIds.has(link.id);
                   return (
                   <li
                     key={link.id}
                     className={cn(
-                      "flex flex-col gap-3 rounded-xl border bg-card p-3.5 shadow-xs transition-colors duration-700",
+                      "flex min-w-0 flex-col gap-3 overflow-hidden rounded-xl border bg-card p-3.5 shadow-xs transition-colors duration-700",
                       isHighlighted &&
                         "border-blue-500/40 bg-blue-500/6 dark:border-blue-400/40 dark:bg-blue-400/10",
                     )}
                   >
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
                         <a
                           href={`/s/${link.slug}`}
@@ -886,15 +889,15 @@ export function Dashboard() {
                           </p>
                         )}
                       </div>
-                      <LinkStatusBadge status={link.status} />
+                      <LinkStatusBadge status={link.status} className="shrink-0" />
                     </div>
 
-                    <div className="flex flex-col gap-1 text-xs">
+                    <div className="flex min-w-0 flex-col gap-1 text-xs">
                       <span className="font-medium text-muted-foreground">
                         Destination
                       </span>
                       <span
-                        className="truncate text-foreground"
+                        className="block min-w-0 truncate text-foreground"
                         title={link.original_url}
                       >
                         {link.original_url}
@@ -916,13 +919,13 @@ export function Dashboard() {
 
                     <Separator />
 
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="grid grid-cols-3 gap-2">
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
                         onClick={() => handleCopy(link)}
-                        className="h-8 px-2.5 text-xs"
+                        className="h-10 w-full px-2 text-xs"
                       >
                         {copiedId === link.id ? (
                           <>
@@ -947,7 +950,7 @@ export function Dashboard() {
                         variant="outline"
                         size="sm"
                         onClick={() => setQrLink(link)}
-                        className="h-8 px-2.5 text-xs"
+                        className="h-10 w-full px-2 text-xs"
                       >
                         <QrCodeIcon className="size-3.5" aria-hidden="true" />
                         QR
@@ -956,7 +959,7 @@ export function Dashboard() {
                         asChild
                         variant="outline"
                         size="sm"
-                        className="h-8 px-2.5 text-xs"
+                        className="h-10 w-full px-2 text-xs"
                       >
                         <Link to={`/links/${link.id}`}>
                           <BarChart3Icon
@@ -977,7 +980,7 @@ export function Dashboard() {
                             isActive: !link.is_active,
                           })
                         }
-                        className="h-8 px-2.5 text-xs"
+                        className="h-10 w-full px-2 text-xs"
                       >
                         {link.is_active ? (
                           <>
@@ -999,7 +1002,7 @@ export function Dashboard() {
                         variant="outline"
                         size="sm"
                         onClick={() => openEditModal(link)}
-                        className="h-8 px-2.5 text-xs"
+                        className="h-10 w-full px-2 text-xs"
                       >
                         <PencilIcon className="size-3.5" aria-hidden="true" />
                         Edit
@@ -1009,7 +1012,7 @@ export function Dashboard() {
                         variant="destructive"
                         size="sm"
                         onClick={() => setDeletingLink(link)}
-                        className="h-8 px-2.5 text-xs"
+                        className="h-10 w-full px-2 text-xs"
                       >
                         <Trash2Icon className="size-3.5" aria-hidden="true" />
                         Delete
@@ -1067,7 +1070,9 @@ export function Dashboard() {
           {qrLink && (
             <>
               <DialogHeader>
-                <DialogTitle>QR Code — /s/{qrLink.slug}</DialogTitle>
+                <DialogTitle className="break-all">
+                  QR Code — /s/{qrLink.slug}
+                </DialogTitle>
                 <DialogDescription className="font-mono text-xs break-all">
                   {qrLink.short_url}
                 </DialogDescription>
@@ -1111,7 +1116,7 @@ export function Dashboard() {
               <DialogFooter>
                 {qrLink.status === "active" ? (
                   <>
-                    <Button asChild variant="outline">
+                    <Button asChild variant="outline" className="h-10 sm:h-9">
                       <Link
                         to={`/preview/${qrLink.slug}`}
                         onClick={() => setQrLink(null)}
@@ -1123,7 +1128,7 @@ export function Dashboard() {
                         Open preview
                       </Link>
                     </Button>
-                    <Button asChild>
+                    <Button asChild className="h-10 sm:h-9">
                       <a
                         href={`/qr/${qrLink.slug}`}
                         download={`${qrLink.slug}.svg`}
@@ -1138,6 +1143,7 @@ export function Dashboard() {
                     <Button
                       type="button"
                       variant="outline"
+                      className="h-10 sm:h-9"
                       onClick={() => setQrLink(null)}
                     >
                       Close
@@ -1145,6 +1151,7 @@ export function Dashboard() {
                     {!qrLink.is_active && (
                       <Button
                         type="button"
+                        className="h-10 sm:h-9"
                         disabled={toggleMutation.isPending}
                         onClick={() =>
                           toggleMutation.mutate({
@@ -1183,7 +1190,9 @@ export function Dashboard() {
           {editingLink && (
             <>
               <DialogHeader>
-                <DialogTitle>Edit /s/{editingLink.slug}</DialogTitle>
+                <DialogTitle className="break-all">
+                  Edit /s/{editingLink.slug}
+                </DialogTitle>
                 <DialogDescription>
                   Update destination, title, click cap, or expiration date. The
                   slug itself is immutable.
@@ -1322,6 +1331,7 @@ export function Dashboard() {
                 <Button
                   type="button"
                   variant="outline"
+                  className="h-10 sm:h-9"
                   onClick={() => setEditingLink(null)}
                 >
                   Cancel
@@ -1329,6 +1339,7 @@ export function Dashboard() {
                 <Button
                   type="submit"
                   form="edit-link-form"
+                  className="h-10 sm:h-9"
                   disabled={editMutation.isPending}
                 >
                   {editMutation.isPending ? (
@@ -1375,9 +1386,12 @@ export function Dashboard() {
               </AlertDialogHeader>
 
               <AlertDialogFooter>
-                <AlertDialogCancel autoFocus>Cancel</AlertDialogCancel>
+                <AlertDialogCancel autoFocus className="h-10 sm:h-9">
+                  Cancel
+                </AlertDialogCancel>
                 <AlertDialogAction
                   variant="destructive"
+                  className="h-10 sm:h-9"
                   disabled={deleteMutation.isPending}
                   onClick={(e) => {
                     e.preventDefault();

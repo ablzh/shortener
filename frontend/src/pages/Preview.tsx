@@ -98,19 +98,19 @@ export function Preview() {
       className="mx-auto max-w-2xl py-4"
       aria-labelledby="preview-heading"
     >
-      <Card className="shadow-sm [--card-spacing:--spacing(6)]">
+      <Card className="shadow-sm [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]">
         <CardHeader className="gap-1.5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
               <ShieldCheckIcon className="size-5" aria-hidden="true" />
             </div>
-            <div>
+            <div className="min-w-0">
               <CardTitle>
-                <h1 id="preview-heading" className="text-xl font-semibold sm:text-2xl">
+                <h1 id="preview-heading" className="text-lg font-semibold leading-tight sm:text-2xl">
                   Safe Link Preview
                 </h1>
               </CardTitle>
-              <CardDescription className="font-mono text-xs">
+              <CardDescription className="truncate font-mono text-xs">
                 /s/{data.slug}
               </CardDescription>
             </div>
@@ -153,21 +153,21 @@ export function Preview() {
           )}
         </CardContent>
 
-        <CardFooter className="flex flex-wrap gap-2.5">
+        <CardFooter className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:gap-2.5">
           {data.is_available ? (
             <>
-              <Button asChild size="lg" className="h-10">
+              <Button asChild size="lg" className="h-10 w-full sm:w-auto">
                 <a href={`/s/${data.slug}`}>
                   Continue to destination
                   <ExternalLinkIcon className="size-4" aria-hidden="true" />
                 </a>
               </Button>
-              <Button asChild variant="outline" size="lg" className="h-10">
+              <Button asChild variant="outline" size="lg" className="h-10 w-full sm:w-auto">
                 <Link to="/">Cancel</Link>
               </Button>
             </>
           ) : (
-            <Button asChild variant="outline" size="lg" className="h-10">
+            <Button asChild variant="outline" size="lg" className="h-10 w-full sm:w-auto">
               <Link to="/">
                 <ArrowLeftIcon className="size-4" aria-hidden="true" />
                 Back to Home

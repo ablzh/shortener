@@ -37,10 +37,10 @@ export function ResetPassword() {
   if (!token) {
     return (
       <section
-        className="mx-auto w-full max-w-md py-4 sm:py-8"
+        className="mx-auto w-full max-w-md py-2 sm:py-8"
         aria-labelledby="reset-missing-heading"
       >
-        <Card className="shadow-sm [--card-spacing:--spacing(6)]">
+        <Card className="shadow-sm [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]">
           <CardHeader className="gap-1.5">
             <CardTitle>
               <h1 id="reset-missing-heading" className="text-2xl font-semibold">
@@ -93,10 +93,10 @@ export function ResetPassword() {
   if (isDone) {
     return (
       <section
-        className="mx-auto w-full max-w-md py-4 sm:py-8"
+        className="mx-auto w-full max-w-md py-2 sm:py-8"
         aria-labelledby="reset-done-heading"
       >
-        <Card className="shadow-sm [--card-spacing:--spacing(6)]">
+        <Card className="shadow-sm [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]">
           <CardHeader className="gap-1.5">
             <div className="mb-1 flex size-10 items-center justify-center rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
               <CheckCircle2Icon className="size-5" aria-hidden="true" />
@@ -123,10 +123,10 @@ export function ResetPassword() {
 
   return (
     <section
-      className="mx-auto w-full max-w-md py-4 sm:py-8"
+      className="mx-auto w-full max-w-md py-2 sm:py-8"
       aria-labelledby="reset-heading"
     >
-      <Card className="shadow-sm [--card-spacing:--spacing(6)]">
+      <Card className="shadow-sm [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]">
         <CardHeader className="gap-1.5">
           <div className="mb-1 flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <KeyRoundIcon className="size-5" aria-hidden="true" />
@@ -219,15 +219,14 @@ export function ResetPassword() {
         </CardContent>
 
         <CardFooter className="justify-center text-sm text-muted-foreground">
-          <span>
-            Need a fresh link?{" "}
+          <span className="inline-flex flex-wrap items-center justify-center gap-1">
+            Need a fresh link?
             <Link
               to="/forgot-password"
-              className="font-medium text-primary underline-offset-4 hover:underline"
+              className="inline-flex min-h-10 items-center -my-2 px-1 font-medium text-primary underline-offset-4 hover:underline sm:min-h-0 sm:my-0"
             >
               Request another reset email
             </Link>
-            .
           </span>
         </CardFooter>
       </Card>

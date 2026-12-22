@@ -54,10 +54,10 @@ export function ForgotPassword() {
   if (isSent) {
     return (
       <section
-        className="mx-auto w-full max-w-md py-4 sm:py-8"
+        className="mx-auto w-full max-w-md py-2 sm:py-8"
         aria-labelledby="forgot-sent-heading"
       >
-        <Card className="shadow-sm [--card-spacing:--spacing(6)]">
+        <Card className="shadow-sm [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]">
           <CardHeader className="gap-1.5">
             <div className="mb-1 flex size-10 items-center justify-center rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
               <CheckCircle2Icon className="size-5" aria-hidden="true" />
@@ -85,10 +85,10 @@ export function ForgotPassword() {
 
   return (
     <section
-      className="mx-auto w-full max-w-md py-4 sm:py-8"
+      className="mx-auto w-full max-w-md py-2 sm:py-8"
       aria-labelledby="forgot-heading"
     >
-      <Card className="shadow-sm [--card-spacing:--spacing(6)]">
+      <Card className="shadow-sm [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]">
         <CardHeader className="gap-1.5">
           <div className="mb-1 flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <KeyRoundIcon className="size-5" aria-hidden="true" />
@@ -160,15 +160,14 @@ export function ForgotPassword() {
         </CardContent>
 
         <CardFooter className="justify-center text-sm text-muted-foreground">
-          <span>
-            Remembered your password?{" "}
+          <span className="inline-flex flex-wrap items-center justify-center gap-1">
+            Remembered your password?
             <Link
               to="/login"
-              className="font-medium text-primary underline-offset-4 hover:underline"
+              className="inline-flex min-h-10 items-center -my-2 px-1 font-medium text-primary underline-offset-4 hover:underline sm:min-h-0 sm:my-0"
             >
               Back to log in
             </Link>
-            .
           </span>
         </CardFooter>
       </Card>

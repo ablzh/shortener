@@ -72,10 +72,10 @@ export function Login() {
 
   return (
     <section
-      className="mx-auto w-full max-w-md py-4 sm:py-8"
+      className="mx-auto w-full max-w-md py-2 sm:py-8"
       aria-labelledby="login-heading"
     >
-      <Card className="shadow-sm [--card-spacing:--spacing(6)]">
+      <Card className="shadow-sm [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]">
         <CardHeader className="gap-1.5">
           <div className="mb-1 flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <LogInIcon className="size-5" aria-hidden="true" />
@@ -124,7 +124,7 @@ export function Login() {
                 <Label htmlFor="password">Password</Label>
                 <Link
                   to="/forgot-password"
-                  className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+                  className="inline-flex min-h-10 items-center -my-2.5 px-1 text-xs font-medium text-primary underline-offset-4 hover:underline sm:min-h-0 sm:my-0"
                 >
                   Forgot password?
                 </Link>
@@ -190,15 +190,14 @@ export function Login() {
         </CardContent>
 
         <CardFooter className="justify-center text-sm text-muted-foreground">
-          <span>
-            Don&apos;t have an account?{" "}
+          <span className="inline-flex flex-wrap items-center justify-center gap-1">
+            Don&apos;t have an account?
             <Link
               to="/register"
-              className="font-medium text-primary underline-offset-4 hover:underline"
+              className="inline-flex min-h-10 items-center -my-2 px-1 font-medium text-primary underline-offset-4 hover:underline sm:min-h-0 sm:my-0"
             >
               Sign up
             </Link>
-            .
           </span>
         </CardFooter>
       </Card>
