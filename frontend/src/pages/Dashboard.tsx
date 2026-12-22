@@ -2,16 +2,86 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiClientError } from "../api/client";
+import {
+  AlertCircleIcon,
+  BarChart3Icon,
+  CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CopyIcon,
+  DownloadIcon,
+  InfoIcon,
+  Link2Icon,
+  Loader2Icon,
+  PauseIcon,
+  PencilIcon,
+  PlayIcon,
+  PlusIcon,
+  QrCodeIcon,
+  SearchIcon,
+  ShieldCheckIcon,
+  Trash2Icon,
+  XIcon,
+} from "lucide-react";
+import { ApiClientError } from "@/api/client";
 import {
   createLink,
   deleteLink,
   listLinks,
   updateLink,
-} from "../api/links";
-import type { LinkResponse } from "../bindings/LinkResponse";
-import type { LinkStatus } from "../bindings/LinkStatus";
-import { ModalDialog } from "../components/ModalDialog";
+} from "@/api/links";
+import type { LinkResponse } from "@/bindings/LinkResponse";
+import type { LinkStatus } from "@/bindings/LinkStatus";
+import { LinkStatusBadge } from "@/components/LinkStatusBadge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 function toDatetimeLocalValue(iso: string | null): string {
   if (!iso) return "";
@@ -153,6 +223,7 @@ export function Dashboard() {
       void queryClient.invalidateQueries({ queryKey: ["links"] });
     },
     onError: (err) => {
+      setDeletingLink(null);
       setActionError(
         err instanceof ApiClientError ? err.message : "Failed to delete link.",
       );
@@ -232,155 +303,227 @@ export function Dashboard() {
   const pageData = linksQuery.data;
 
   return (
-    <div className="stack">
-      <section className="card" aria-labelledby="create-link-heading">
-        <h1 id="create-link-heading">Create Short Link</h1>
-        <form onSubmit={handleCreateSubmit} className="stack" method="post">
-          <div className="field">
-            <label htmlFor="dash-url">Destination URL</label>
-            <input
-              id="dash-url"
-              name="original_url"
-              type="url"
-              placeholder="https://example.com/campaign"
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              required
-              value={originalUrl}
-              onChange={(e) => {
-                setOriginalUrl(e.target.value);
-                if (createError) setCreateError(null);
-              }}
-            />
-          </div>
+    <div className="flex flex-col gap-6">
+      {/* Create Short Link Card */}
+      <Card
+        className="shadow-sm [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]"
+        aria-labelledby="create-link-heading"
+      >
+        <CardHeader>
+          <CardTitle>
+            <h1
+              id="create-link-heading"
+              className="text-xl font-semibold tracking-tight sm:text-2xl"
+            >
+              Create Short Link
+            </h1>
+          </CardTitle>
+          <CardDescription>
+            Configure a custom slug, optional click limit, and expiration time.
+          </CardDescription>
+        </CardHeader>
 
-          <div className="field-grid">
-            <div className="field">
-              <label htmlFor="dash-slug">Custom slug (optional)</label>
-              <input
-                id="dash-slug"
-                name="custom_slug"
-                type="text"
-                placeholder="spring-launch"
-                minLength={3}
-                maxLength={32}
-                pattern={"[A-Za-z0-9_\\-]{3,32}"}
-                title="3–32 characters: letters, numbers, hyphens (-), or underscores (_)"
-                autoCorrect="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                aria-describedby="dash-slug-hint"
-                value={customSlug}
-                onChange={(e) => {
-                  setCustomSlug(e.target.value);
-                  if (createError) setCreateError(null);
-                }}
-              />
-              <span id="dash-slug-hint" className="hint">
-                3–32 chars (letters, numbers, - or _). Lowercased and immutable
-                after creation.
-              </span>
-            </div>
-
-            <div className="field">
-              <label htmlFor="dash-title">Title (optional)</label>
-              <input
-                id="dash-title"
-                name="title"
-                type="text"
-                placeholder="Spring Campaign"
-                maxLength={200}
-                value={title}
-                onChange={(e) => {
-                  setTitle(e.target.value);
-                  if (createError) setCreateError(null);
-                }}
-              />
-            </div>
-
-            <div className="field">
-              <label htmlFor="dash-max-clicks">Max clicks (optional)</label>
-              <input
-                id="dash-max-clicks"
-                name="max_clicks"
-                type="number"
-                min={1}
-                step={1}
-                placeholder="Unlimited"
-                value={maxClicks}
-                onChange={(e) => {
-                  setMaxClicks(e.target.value);
-                  if (createError) setCreateError(null);
-                }}
-              />
-            </div>
-
-            <div className="field">
-              <label htmlFor="dash-expires">Expires at (optional)</label>
-              <div className="input-with-action">
-                <input
-                  id="dash-expires"
-                  name="expires_at"
-                  type="datetime-local"
-                  value={expiresAt}
+        <CardContent className="flex flex-col gap-4">
+          <form
+            onSubmit={handleCreateSubmit}
+            className="flex flex-col gap-4"
+            method="post"
+          >
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="dash-url">Destination URL</Label>
+              <div className="relative">
+                <Link2Icon
+                  className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <Input
+                  id="dash-url"
+                  name="original_url"
+                  type="url"
+                  placeholder="https://example.com/campaign"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  required
+                  value={originalUrl}
                   onChange={(e) => {
-                    setExpiresAt(e.target.value);
+                    setOriginalUrl(e.target.value);
                     if (createError) setCreateError(null);
                   }}
+                  className="h-10 pl-9"
                 />
-                {expiresAt && (
-                  <button
-                    type="button"
-                    className="btn sm"
-                    onClick={() => setExpiresAt("")}
-                    aria-label="Clear expiration date"
-                  >
-                    Clear
-                  </button>
-                )}
               </div>
             </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="dash-slug">Custom slug (optional)</Label>
+                <Input
+                  id="dash-slug"
+                  name="custom_slug"
+                  type="text"
+                  placeholder="spring-launch"
+                  minLength={3}
+                  maxLength={32}
+                  pattern={"[A-Za-z0-9_\\-]{3,32}"}
+                  title="3–32 characters: letters, numbers, hyphens (-), or underscores (_)"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  aria-describedby="dash-slug-hint"
+                  value={customSlug}
+                  onChange={(e) => {
+                    setCustomSlug(e.target.value);
+                    if (createError) setCreateError(null);
+                  }}
+                  className="h-10 font-mono text-sm"
+                />
+                <span
+                  id="dash-slug-hint"
+                  className="text-xs leading-snug text-muted-foreground"
+                >
+                  3–32 chars (letters, numbers, - or _). Lowercased and
+                  immutable.
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="dash-title">Title (optional)</Label>
+                <Input
+                  id="dash-title"
+                  name="title"
+                  type="text"
+                  placeholder="Spring Campaign"
+                  maxLength={200}
+                  value={title}
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    if (createError) setCreateError(null);
+                  }}
+                  className="h-10"
+                />
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="dash-max-clicks">Max clicks (optional)</Label>
+                <Input
+                  id="dash-max-clicks"
+                  name="max_clicks"
+                  type="number"
+                  min={1}
+                  step={1}
+                  placeholder="Unlimited"
+                  value={maxClicks}
+                  onChange={(e) => {
+                    setMaxClicks(e.target.value);
+                    if (createError) setCreateError(null);
+                  }}
+                  className="h-10"
+                />
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="dash-expires">Expires at (optional)</Label>
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    id="dash-expires"
+                    name="expires_at"
+                    type="datetime-local"
+                    value={expiresAt}
+                    onChange={(e) => {
+                      setExpiresAt(e.target.value);
+                      if (createError) setCreateError(null);
+                    }}
+                    className="h-10 flex-1"
+                  />
+                  {expiresAt && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setExpiresAt("")}
+                      aria-label="Clear expiration date"
+                      className="h-10 px-2.5"
+                    >
+                      Clear
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 pt-1">
+              <Button
+                type="submit"
+                size="lg"
+                disabled={createMutation.isPending}
+                className="h-10 px-5"
+              >
+                {createMutation.isPending ? (
+                  <>
+                    <Loader2Icon
+                      className="size-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                    Creating…
+                  </>
+                ) : (
+                  <>
+                    <PlusIcon className="size-4" aria-hidden="true" />
+                    Create link
+                  </>
+                )}
+              </Button>
+            </div>
+          </form>
+
+          {createError && (
+            <Alert variant="destructive">
+              <AlertCircleIcon className="size-4" aria-hidden="true" />
+              <AlertDescription>{createError}</AlertDescription>
+            </Alert>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Links List Card */}
+      <Card
+        className="shadow-sm [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]"
+        aria-labelledby="links-heading"
+      >
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2.5">
+            <CardTitle>
+              <h2 id="links-heading" className="text-lg font-semibold">
+                Your Links
+              </h2>
+            </CardTitle>
+            {pageData && (
+              <Badge variant="secondary" className="font-mono tabular-nums">
+                {pageData.total_items}
+              </Badge>
+            )}
           </div>
 
-          <div className="row">
-            <button
-              type="submit"
-              className="btn primary"
-              disabled={createMutation.isPending}
-            >
-              {createMutation.isPending ? "Creating…" : "Create link"}
-            </button>
-          </div>
-        </form>
-
-        {createError && (
-          <p role="alert" className="alert error" style={{ marginTop: "1rem" }}>
-            {createError}
-          </p>
-        )}
-      </section>
-
-      <section className="card stack" aria-labelledby="links-heading">
-        <div className="space-between">
-          <h2 id="links-heading" style={{ margin: 0 }}>
-            Your Links
-          </h2>
-          <search className="filter-search">
+          <search className="w-full sm:w-auto">
             <form
-              className="filter-form"
+              className="flex flex-col gap-2.5 sm:flex-row sm:items-center"
               onSubmit={(e) => e.preventDefault()}
               aria-label="Filter links"
             >
-              <div className="filter-control">
-                <label htmlFor="filter-search" className="hint">
-                  Search
-                </label>
-                <input
+              <div className="relative w-full sm:w-60">
+                <Label htmlFor="filter-search" className="sr-only">
+                  Search links
+                </Label>
+                <SearchIcon
+                  className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <Input
                   id="filter-search"
                   name="search"
                   type="search"
-                  placeholder="Slug, title, or URL…"
+                  placeholder="Search slug, title, or URL…"
                   autoCorrect="off"
                   autoCapitalize="none"
                   spellCheck={false}
@@ -389,417 +532,791 @@ export function Dashboard() {
                     setSearch(e.target.value);
                     setPage(1);
                   }}
+                  className="h-10 pl-9 sm:h-9"
                 />
               </div>
-              <div className="filter-control filter-status">
-                <label htmlFor="filter-status" className="hint">
-                  Status
-                </label>
-                <select
-                  id="filter-status"
-                  name="status"
-                  value={statusFilter}
-                  onChange={(e) => {
-                    setStatusFilter(e.target.value as LinkStatus | "");
+
+              <div className="w-full sm:w-44">
+                <Label htmlFor="filter-status" className="sr-only">
+                  Filter by status
+                </Label>
+                <Select
+                  value={statusFilter || "all"}
+                  onValueChange={(val) => {
+                    setStatusFilter(val === "all" ? "" : (val as LinkStatus));
                     setPage(1);
                   }}
                 >
-                  <option value="">All statuses</option>
-                  <option value="active">Active</option>
-                  <option value="paused">Paused</option>
-                  <option value="expired">Expired</option>
-                  <option value="limit_reached">Limit reached</option>
-                </select>
+                  <SelectTrigger
+                    id="filter-status"
+                    aria-label="Status"
+                    className="h-10 w-full sm:h-9"
+                  >
+                    <SelectValue placeholder="All statuses" />
+                  </SelectTrigger>
+                  <SelectContent position="popper">
+                    <SelectItem value="all">All statuses</SelectItem>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="paused">Paused</SelectItem>
+                    <SelectItem value="expired">Expired</SelectItem>
+                    <SelectItem value="limit_reached">Limit reached</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </form>
           </search>
-        </div>
+        </CardHeader>
 
-        {actionError && (
-          <p role="alert" className="alert error">
-            {actionError}
-          </p>
-        )}
+        <CardContent className="flex flex-col gap-4">
+          {actionError && (
+            <Alert variant="destructive">
+              <AlertCircleIcon className="size-4" aria-hidden="true" />
+              <AlertDescription>{actionError}</AlertDescription>
+            </Alert>
+          )}
 
-        {linksQuery.isLoading ? (
-          <p className="muted">Loading links…</p>
-        ) : linksQuery.isError ? (
-          <p role="alert" className="alert error">
-            Failed to load your links.
-          </p>
-        ) : pageData && pageData.items.length === 0 ? (
-          <p className="muted">
-            No links match your current filter. Create your first short link
-            above.
-          </p>
-        ) : pageData ? (
-          <>
-            <div
-              tabIndex={0}
-              role="region"
-              aria-labelledby="links-heading"
-              className="table-wrapper"
-            >
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Short Link</th>
-                    <th scope="col">Destination</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Clicks</th>
-                    <th scope="col">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pageData.items.map((link) => (
-                    <tr key={link.id}>
-                      <th scope="row">
-                        <div className="stack" style={{ gap: "0.2rem" }}>
-                          <a
-                            href={`/s/${link.slug}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="mono truncate slug-cell"
-                            title={`/s/${link.slug}`}
-                          >
-                            /s/{link.slug}
-                          </a>
-                          {link.title && (
-                            <span
-                              className="hint truncate slug-cell"
-                              title={link.title}
+          {linksQuery.isLoading ? (
+            <div className="flex flex-col gap-3">
+              <Skeleton className="h-11 w-full rounded-lg" />
+              <Skeleton className="h-14 w-full rounded-lg" />
+              <Skeleton className="h-14 w-full rounded-lg" />
+              <Skeleton className="h-14 w-full rounded-lg" />
+            </div>
+          ) : linksQuery.isError ? (
+            <Alert variant="destructive">
+              <AlertCircleIcon className="size-4" aria-hidden="true" />
+              <AlertDescription>Failed to load your links.</AlertDescription>
+            </Alert>
+          ) : pageData && pageData.items.length === 0 ? (
+            <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed py-12 text-center">
+              <div className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                <Link2Icon className="size-5" aria-hidden="true" />
+              </div>
+              <p className="text-sm font-medium">No links found</p>
+              <p className="max-w-sm text-xs text-muted-foreground">
+                {search || statusFilter
+                  ? "Try adjusting your search or status filter."
+                  : "Create your first short link above to see it here."}
+              </p>
+            </div>
+          ) : pageData ? (
+            <>
+              {/* Desktop Data Table */}
+              <div
+                tabIndex={0}
+                role="region"
+                aria-labelledby="links-heading"
+                className="hidden rounded-lg border lg:block"
+              >
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-muted/40 hover:bg-muted/40">
+                      <TableHead className="pl-3">Short Link</TableHead>
+                      <TableHead>Destination</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Clicks</TableHead>
+                      <TableHead className="pr-3 text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {pageData.items.map((link) => (
+                      <TableRow key={link.id}>
+                        <TableCell className="pl-3 font-medium">
+                          <div className="flex max-w-[145px] flex-col gap-0.5 xl:max-w-[180px]">
+                            <a
+                              href={`/s/${link.slug}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              title={`/s/${link.slug}`}
+                              className="truncate font-mono text-sm font-medium text-primary underline-offset-4 hover:underline"
                             >
-                              {link.title}
+                              /s/{link.slug}
+                            </a>
+                            {link.title && (
+                              <span
+                                className="truncate text-xs text-muted-foreground"
+                                title={link.title}
+                              >
+                                {link.title}
+                              </span>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <span
+                            className="block max-w-[155px] truncate text-sm text-muted-foreground xl:max-w-[195px]"
+                            title={link.original_url}
+                          >
+                            {link.original_url}
+                          </span>
+                        </TableCell>
+                        <TableCell>
+                          <LinkStatusBadge status={link.status} />
+                        </TableCell>
+                        <TableCell className="font-mono text-sm tabular-nums">
+                          {link.clicks_count}
+                          {link.max_clicks !== null ? (
+                            <span className="text-muted-foreground">
+                              {" "}
+                              / {link.max_clicks}
                             </span>
-                          )}
-                        </div>
-                      </th>
-                      <td data-label="Destination">
-                        <span
-                          className="truncate dest-cell"
-                          title={link.original_url}
+                          ) : null}
+                        </TableCell>
+                        <TableCell className="pr-3 text-right">
+                          <div className="inline-flex flex-nowrap items-center justify-end gap-1">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleCopy(link)}
+                              className="h-7 px-2 text-xs"
+                            >
+                              {copiedId === link.id ? (
+                                <>
+                                  <CheckIcon
+                                    className="hidden size-3.5 text-emerald-600 xl:inline-block dark:text-emerald-400"
+                                    aria-hidden="true"
+                                  />
+                                  Copied
+                                </>
+                              ) : (
+                                <>
+                                  <CopyIcon
+                                    className="hidden size-3.5 xl:inline-block"
+                                    aria-hidden="true"
+                                  />
+                                  Copy
+                                </>
+                              )}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setQrLink(link)}
+                              className="h-7 px-2 text-xs"
+                            >
+                              <QrCodeIcon
+                                className="hidden size-3.5 xl:inline-block"
+                                aria-hidden="true"
+                              />
+                              QR
+                            </Button>
+                            <Button
+                              asChild
+                              variant="outline"
+                              size="sm"
+                              className="h-7 px-2 text-xs"
+                            >
+                              <Link to={`/links/${link.id}`}>
+                                <BarChart3Icon
+                                  className="hidden size-3.5 xl:inline-block"
+                                  aria-hidden="true"
+                                />
+                                Analytics
+                              </Link>
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={toggleMutation.isPending}
+                              onClick={() =>
+                                toggleMutation.mutate({
+                                  id: link.id,
+                                  isActive: !link.is_active,
+                                })
+                              }
+                              className="h-7 px-2 text-xs"
+                            >
+                              {link.is_active ? (
+                                <>
+                                  <PauseIcon
+                                    className="hidden size-3.5 xl:inline-block"
+                                    aria-hidden="true"
+                                  />
+                                  Pause
+                                </>
+                              ) : (
+                                <>
+                                  <PlayIcon
+                                    className="hidden size-3.5 xl:inline-block"
+                                    aria-hidden="true"
+                                  />
+                                  Activate
+                                </>
+                              )}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => openEditModal(link)}
+                              className="h-7 px-2 text-xs"
+                            >
+                              <PencilIcon
+                                className="hidden size-3.5 xl:inline-block"
+                                aria-hidden="true"
+                              />
+                              Edit
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="destructive"
+                              size="sm"
+                              onClick={() => setDeletingLink(link)}
+                              className="h-7 px-2 text-xs"
+                            >
+                              <Trash2Icon
+                                className="hidden size-3.5 xl:inline-block"
+                                aria-hidden="true"
+                              />
+                              Delete
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+
+              {/* Mobile & Tablet Stacked Cards */}
+              <ul className="grid gap-3 lg:hidden" aria-label="Your short links">
+                {pageData.items.map((link) => (
+                  <li
+                    key={link.id}
+                    className="flex flex-col gap-3 rounded-xl border bg-card p-3.5 shadow-xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <a
+                          href={`/s/${link.slug}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={`/s/${link.slug}`}
+                          className="block truncate font-mono text-sm font-semibold text-primary underline-offset-4 hover:underline"
                         >
-                          {link.original_url}
-                        </span>
-                      </td>
-                      <td data-label="Status" className="nowrap-cell">
-                        <span className={`badge ${link.status}`}>
-                          {formatStatus(link.status)}
-                        </span>
-                      </td>
-                      <td data-label="Clicks" className="nowrap-cell">
+                          /s/{link.slug}
+                        </a>
+                        {link.title && (
+                          <p
+                            className="mt-0.5 truncate text-xs text-muted-foreground"
+                            title={link.title}
+                          >
+                            {link.title}
+                          </p>
+                        )}
+                      </div>
+                      <LinkStatusBadge status={link.status} />
+                    </div>
+
+                    <div className="flex flex-col gap-1 text-xs">
+                      <span className="font-medium text-muted-foreground">
+                        Destination
+                      </span>
+                      <span
+                        className="truncate text-foreground"
+                        title={link.original_url}
+                      >
+                        {link.original_url}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span>Clicks</span>
+                      <span className="font-mono font-medium text-foreground tabular-nums">
                         {link.clicks_count}
                         {link.max_clicks !== null ? ` / ${link.max_clicks}` : ""}
-                      </td>
-                      <td data-label="Actions">
-                        <div className="row actions-row">
-                          <button
-                            type="button"
-                            className="btn sm"
-                            onClick={() => handleCopy(link)}
-                          >
-                            {copiedId === link.id ? "Copied" : "Copy"}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn sm"
-                            onClick={() => setQrLink(link)}
-                          >
-                            QR
-                          </button>
-                          <Link
-                            to={`/links/${link.id}`}
-                            className="btn sm"
-                          >
-                            Analytics
-                          </Link>
-                          <button
-                            type="button"
-                            className="btn sm"
-                            onClick={() =>
-                              toggleMutation.mutate({
-                                id: link.id,
-                                isActive: !link.is_active,
-                              })
-                            }
-                            disabled={toggleMutation.isPending}
-                          >
-                            {link.is_active ? "Pause" : "Activate"}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn sm"
-                            onClick={() => openEditModal(link)}
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            className="btn danger sm"
-                            onClick={() => setDeletingLink(link)}
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                      </span>
+                    </div>
 
-            {pageData.total_pages > 1 && (
-              <div className="space-between">
-                <span className="hint">
-                  Page {pageData.page} of {pageData.total_pages} (
-                  {pageData.total_items} links)
-                </span>
-                <div className="row">
-                  <button
-                    type="button"
-                    className="btn sm"
-                    disabled={pageData.page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  >
-                    Previous
-                  </button>
-                  <button
-                    type="button"
-                    className="btn sm"
-                    disabled={pageData.page >= pageData.total_pages}
-                    onClick={() => setPage((p) => p + 1)}
-                  >
-                    Next
-                  </button>
+                    <Separator />
+
+                    <div className="flex flex-wrap gap-1.5">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleCopy(link)}
+                        className="h-8 px-2.5 text-xs"
+                      >
+                        {copiedId === link.id ? (
+                          <>
+                            <CheckIcon
+                              className="size-3.5 text-emerald-600 dark:text-emerald-400"
+                              aria-hidden="true"
+                            />
+                            Copied
+                          </>
+                        ) : (
+                          <>
+                            <CopyIcon
+                              className="size-3.5"
+                              aria-hidden="true"
+                            />
+                            Copy
+                          </>
+                        )}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setQrLink(link)}
+                        className="h-8 px-2.5 text-xs"
+                      >
+                        <QrCodeIcon className="size-3.5" aria-hidden="true" />
+                        QR
+                      </Button>
+                      <Button
+                        asChild
+                        variant="outline"
+                        size="sm"
+                        className="h-8 px-2.5 text-xs"
+                      >
+                        <Link to={`/links/${link.id}`}>
+                          <BarChart3Icon
+                            className="size-3.5"
+                            aria-hidden="true"
+                          />
+                          Analytics
+                        </Link>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={toggleMutation.isPending}
+                        onClick={() =>
+                          toggleMutation.mutate({
+                            id: link.id,
+                            isActive: !link.is_active,
+                          })
+                        }
+                        className="h-8 px-2.5 text-xs"
+                      >
+                        {link.is_active ? (
+                          <>
+                            <PauseIcon
+                              className="size-3.5"
+                              aria-hidden="true"
+                            />
+                            Pause
+                          </>
+                        ) : (
+                          <>
+                            <PlayIcon className="size-3.5" aria-hidden="true" />
+                            Activate
+                          </>
+                        )}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => openEditModal(link)}
+                        className="h-8 px-2.5 text-xs"
+                      >
+                        <PencilIcon className="size-3.5" aria-hidden="true" />
+                        Edit
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => setDeletingLink(link)}
+                        className="h-8 px-2.5 text-xs"
+                      >
+                        <Trash2Icon className="size-3.5" aria-hidden="true" />
+                        Delete
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+
+              {/* Pagination */}
+              {pageData.total_pages > 1 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <span className="text-xs text-muted-foreground">
+                    Page {pageData.page} of {pageData.total_pages} (
+                    {pageData.total_items} links)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={pageData.page <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    >
+                      <ChevronLeftIcon className="size-4" aria-hidden="true" />
+                      Previous
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={pageData.page >= pageData.total_pages}
+                      onClick={() => setPage((p) => p + 1)}
+                    >
+                      Next
+                      <ChevronRightIcon className="size-4" aria-hidden="true" />
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            )}
-          </>
-        ) : null}
-      </section>
+              )}
+            </>
+          ) : null}
+        </CardContent>
+      </Card>
 
-      {/* Dynamic QR Modal */}
-      <ModalDialog
+      {/* Dynamic QR Dialog */}
+      <Dialog
         open={qrLink !== null}
-        title={qrLink ? `QR Code — /s/${qrLink.slug}` : "QR Code"}
-        onClose={() => setQrLink(null)}
+        onOpenChange={(open) => {
+          if (!open) setQrLink(null);
+        }}
       >
-        {qrLink && (
-          <div className="stack" style={{ alignItems: "center" }}>
-            <div className="mono">{qrLink.short_url}</div>
-            {qrLink.status === "active" ? (
-              <>
-                <div className="qr-frame large">
-                  <img
-                    src={`/qr/${qrLink.slug}?v=${encodeURIComponent(qrLink.updated_at)}`}
-                    alt={`QR code for ${qrLink.short_url}`}
-                    width={240}
-                    height={240}
+        <DialogContent className="sm:max-w-md">
+          {qrLink && (
+            <>
+              <DialogHeader>
+                <DialogTitle>QR Code — /s/{qrLink.slug}</DialogTitle>
+                <DialogDescription className="font-mono text-xs break-all">
+                  {qrLink.short_url}
+                </DialogDescription>
+              </DialogHeader>
+
+              {qrLink.status === "active" ? (
+                <div className="flex flex-col items-center gap-4 py-2">
+                  <div className="inline-flex items-center justify-center rounded-xl border bg-white p-4 shadow-xs">
+                    <img
+                      src={`/qr/${qrLink.slug}?v=${encodeURIComponent(qrLink.updated_at)}`}
+                      alt={`QR code for ${qrLink.short_url}`}
+                      width={240}
+                      height={240}
+                      className="block size-60"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3 py-1">
+                  <Alert role="status">
+                    <InfoIcon className="size-4" aria-hidden="true" />
+                    <AlertDescription>
+                      This link is currently{" "}
+                      <strong className="font-medium text-foreground">
+                        {formatStatus(qrLink.status)}
+                      </strong>
+                      , so{" "}
+                      <code className="font-mono text-xs">
+                        /qr/{qrLink.slug}
+                      </code>{" "}
+                      returns{" "}
+                      <strong className="font-medium text-foreground">
+                        410 Gone
+                      </strong>
+                      .
+                    </AlertDescription>
+                  </Alert>
+                </div>
+              )}
+
+              <DialogFooter>
+                {qrLink.status === "active" ? (
+                  <>
+                    <Button asChild variant="outline">
+                      <Link
+                        to={`/preview/${qrLink.slug}`}
+                        onClick={() => setQrLink(null)}
+                      >
+                        <ShieldCheckIcon
+                          className="size-4"
+                          aria-hidden="true"
+                        />
+                        Open preview
+                      </Link>
+                    </Button>
+                    <Button asChild>
+                      <a
+                        href={`/qr/${qrLink.slug}`}
+                        download={`${qrLink.slug}.svg`}
+                      >
+                        <DownloadIcon className="size-4" aria-hidden="true" />
+                        Download SVG
+                      </a>
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setQrLink(null)}
+                    >
+                      Close
+                    </Button>
+                    {!qrLink.is_active && (
+                      <Button
+                        type="button"
+                        disabled={toggleMutation.isPending}
+                        onClick={() =>
+                          toggleMutation.mutate({
+                            id: qrLink.id,
+                            isActive: true,
+                          })
+                        }
+                      >
+                        {toggleMutation.isPending ? (
+                          <Loader2Icon
+                            className="size-4 animate-spin"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <PlayIcon className="size-4" aria-hidden="true" />
+                        )}
+                        Activate link to view QR
+                      </Button>
+                    )}
+                  </>
+                )}
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Link Dialog */}
+      <Dialog
+        open={editingLink !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditingLink(null);
+        }}
+      >
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+          {editingLink && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Edit /s/{editingLink.slug}</DialogTitle>
+                <DialogDescription>
+                  Update destination, title, click cap, or expiration date. The
+                  slug itself is immutable.
+                </DialogDescription>
+              </DialogHeader>
+
+              <form
+                id="edit-link-form"
+                onSubmit={handleEditSubmit}
+                className="flex flex-col gap-4"
+                method="post"
+              >
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="edit-slug">Slug (immutable)</Label>
+                  <Input
+                    id="edit-slug"
+                    type="text"
+                    value={editingLink.slug}
+                    readOnly
+                    disabled
+                    className="h-10 font-mono"
                   />
                 </div>
-                <div className="row">
-                  <a
-                    href={`/qr/${qrLink.slug}`}
-                    download={`${qrLink.slug}.svg`}
-                    className="btn primary"
-                  >
-                    Download SVG
-                  </a>
-                  <Link
-                    to={`/preview/${qrLink.slug}`}
-                    className="btn"
-                    onClick={() => setQrLink(null)}
-                  >
-                    Open preview
-                  </Link>
-                </div>
-              </>
-            ) : (
-              <div className="stack" style={{ width: "100%" }}>
-                <p role="status" className="alert info">
-                  This link is currently{" "}
-                  <strong>{formatStatus(qrLink.status)}</strong>, so{" "}
-                  <code className="mono">/qr/{qrLink.slug}</code> returns{" "}
-                  <strong>410 Gone</strong>.
-                </p>
-                {!qrLink.is_active && (
-                  <button
-                    type="button"
-                    className="btn primary"
-                    disabled={toggleMutation.isPending}
-                    onClick={() =>
-                      toggleMutation.mutate({ id: qrLink.id, isActive: true })
-                    }
-                  >
-                    Activate link to view QR
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </ModalDialog>
 
-      {/* Edit Link Modal */}
-      <ModalDialog
-        open={editingLink !== null}
-        title={editingLink ? `Edit /s/${editingLink.slug}` : "Edit Link"}
-        onClose={() => setEditingLink(null)}
-      >
-        {editingLink && (
-          <form onSubmit={handleEditSubmit} className="stack" method="post">
-            <div className="field">
-              <label htmlFor="edit-slug">Slug (immutable)</label>
-              <input
-                id="edit-slug"
-                type="text"
-                value={editingLink.slug}
-                readOnly
-                disabled
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="edit-url">Destination URL</label>
-              <input
-                id="edit-url"
-                name="original_url"
-                type="url"
-                autoCorrect="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                required
-                value={editUrl}
-                onChange={(e) => {
-                  setEditUrl(e.target.value);
-                  if (editError) setEditError(null);
-                }}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="edit-title">Title</label>
-              <input
-                id="edit-title"
-                name="title"
-                type="text"
-                maxLength={200}
-                value={editTitle}
-                onChange={(e) => {
-                  setEditTitle(e.target.value);
-                  if (editError) setEditError(null);
-                }}
-              />
-            </div>
-            <div className="field-grid">
-              <div className="field">
-                <label htmlFor="edit-max-clicks">Max clicks</label>
-                <input
-                  id="edit-max-clicks"
-                  name="max_clicks"
-                  type="number"
-                  min={1}
-                  step={1}
-                  placeholder="Unlimited"
-                  value={editMaxClicks}
-                  onChange={(e) => {
-                    setEditMaxClicks(e.target.value);
-                    if (editError) setEditError(null);
-                  }}
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="edit-expires">Expires at</label>
-                <div className="input-with-action">
-                  <input
-                    id="edit-expires"
-                    name="expires_at"
-                    type="datetime-local"
-                    value={editExpiresAt}
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="edit-url">Destination URL</Label>
+                  <Input
+                    id="edit-url"
+                    name="original_url"
+                    type="url"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    required
+                    value={editUrl}
                     onChange={(e) => {
-                      setEditExpiresAt(e.target.value);
+                      setEditUrl(e.target.value);
                       if (editError) setEditError(null);
                     }}
+                    className="h-10"
                   />
-                  {editExpiresAt && (
-                    <button
-                      type="button"
-                      className="btn sm"
-                      onClick={() => setEditExpiresAt("")}
-                      aria-label="Clear expiration date"
-                    >
-                      Clear
-                    </button>
-                  )}
                 </div>
-              </div>
-            </div>
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={editIsActive}
-                onChange={(e) => setEditIsActive(e.target.checked)}
-              />
-              Link is active
-            </label>
-            {editError && (
-              <p role="alert" className="alert error">
-                {editError}
-              </p>
-            )}
-            <div className="row" style={{ justifyContent: "flex-end" }}>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => setEditingLink(null)}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="btn primary"
-                disabled={editMutation.isPending}
-              >
-                {editMutation.isPending ? "Saving…" : "Save changes"}
-              </button>
-            </div>
-          </form>
-        )}
-      </ModalDialog>
 
-      {/* Delete Confirmation Modal */}
-      <ModalDialog
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="edit-title">Title</Label>
+                  <Input
+                    id="edit-title"
+                    name="title"
+                    type="text"
+                    maxLength={200}
+                    placeholder="Optional label"
+                    value={editTitle}
+                    onChange={(e) => {
+                      setEditTitle(e.target.value);
+                      if (editError) setEditError(null);
+                    }}
+                    className="h-10"
+                  />
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="edit-max-clicks">Max clicks</Label>
+                    <Input
+                      id="edit-max-clicks"
+                      name="max_clicks"
+                      type="number"
+                      min={1}
+                      step={1}
+                      placeholder="Unlimited"
+                      value={editMaxClicks}
+                      onChange={(e) => {
+                        setEditMaxClicks(e.target.value);
+                        if (editError) setEditError(null);
+                      }}
+                      className="h-10"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="edit-expires">Expires at</Label>
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        id="edit-expires"
+                        name="expires_at"
+                        type="datetime-local"
+                        value={editExpiresAt}
+                        onChange={(e) => {
+                          setEditExpiresAt(e.target.value);
+                          if (editError) setEditError(null);
+                        }}
+                        className="h-10 flex-1"
+                      />
+                      {editExpiresAt && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setEditExpiresAt("")}
+                          aria-label="Clear expiration date"
+                          className="h-10 px-2.5"
+                        >
+                          <XIcon className="size-3.5" aria-hidden="true" />
+                          Clear
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between rounded-lg border bg-muted/30 px-3.5 py-2.5">
+                  <div className="flex flex-col gap-0.5">
+                    <Label htmlFor="edit-active" className="cursor-pointer">
+                      Link is active
+                    </Label>
+                    <span className="text-xs text-muted-foreground">
+                      Paused links return 410 Gone on redirect and QR endpoints.
+                    </span>
+                  </div>
+                  <Switch
+                    id="edit-active"
+                    checked={editIsActive}
+                    onCheckedChange={setEditIsActive}
+                  />
+                </div>
+
+                {editError && (
+                  <Alert variant="destructive">
+                    <AlertCircleIcon className="size-4" aria-hidden="true" />
+                    <AlertDescription>{editError}</AlertDescription>
+                  </Alert>
+                )}
+              </form>
+
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEditingLink(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  form="edit-link-form"
+                  disabled={editMutation.isPending}
+                >
+                  {editMutation.isPending ? (
+                    <>
+                      <Loader2Icon
+                        className="size-4 animate-spin"
+                        aria-hidden="true"
+                      />
+                      Saving…
+                    </>
+                  ) : (
+                    "Save changes"
+                  )}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation AlertDialog */}
+      <AlertDialog
         open={deletingLink !== null}
-        title="Delete link?"
-        onClose={() => setDeletingLink(null)}
+        onOpenChange={(open) => {
+          if (!open) setDeletingLink(null);
+        }}
       >
-        {deletingLink && (
-          <div className="stack">
-            <p className="muted" style={{ margin: 0 }}>
-              Permanently delete{" "}
-              <strong className="mono">/s/{deletingLink.slug}</strong> and all
-              of its recorded click analytics? Printed QR codes pointing to this
-              slug will stop working.
-            </p>
-            <div className="row" style={{ justifyContent: "flex-end" }}>
-              <button
-                type="button"
-                className="btn"
-                autoFocus
-                onClick={() => setDeletingLink(null)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn danger"
-                disabled={deleteMutation.isPending}
-                onClick={() => deleteMutation.mutate(deletingLink.id)}
-              >
-                {deleteMutation.isPending ? "Deleting…" : "Delete link"}
-              </button>
-            </div>
-          </div>
-        )}
-      </ModalDialog>
+        <AlertDialogContent>
+          {deletingLink && (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogMedia className="bg-destructive/12 text-destructive">
+                  <Trash2Icon className="size-5" aria-hidden="true" />
+                </AlertDialogMedia>
+                <AlertDialogTitle>Delete link?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Permanently delete{" "}
+                  <strong className="font-mono text-foreground">
+                    /s/{deletingLink.slug}
+                  </strong>{" "}
+                  and all of its recorded click analytics? Printed QR codes
+                  pointing to this slug will stop working.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+
+              <AlertDialogFooter>
+                <AlertDialogCancel autoFocus>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  variant="destructive"
+                  disabled={deleteMutation.isPending}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    deleteMutation.mutate(deletingLink.id);
+                  }}
+                >
+                  {deleteMutation.isPending ? (
+                    <>
+                      <Loader2Icon
+                        className="size-4 animate-spin"
+                        aria-hidden="true"
+                      />
+                      Deleting…
+                    </>
+                  ) : (
+                    "Delete link"
+                  )}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </>
+          )}
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -2,8 +2,26 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ApiClientError, post } from "../api/client";
-import { setToken, useIsAuthenticated } from "./token";
+import {
+  AlertCircleIcon,
+  CheckCircle2Icon,
+  Loader2Icon,
+  UserPlusIcon,
+} from "lucide-react";
+import { ApiClientError, post } from "@/api/client";
+import { setToken, useIsAuthenticated } from "@/auth/token";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 interface LoginResponse {
   token: string;
@@ -56,91 +74,165 @@ export function Register() {
 
   if (isDone) {
     return (
-      <section className="card auth-card" aria-labelledby="registered-heading">
-        <h1 id="registered-heading">Account ready</h1>
-        <p className="muted">
-          If that address was available, your account has been created. You can
-          log in now.
-        </p>
-        <p>
-          <Link to="/login" className="btn primary">
-            Continue to log in
-          </Link>
-        </p>
+      <section
+        className="mx-auto w-full max-w-md py-4 sm:py-8"
+        aria-labelledby="registered-heading"
+      >
+        <Card className="shadow-sm [--card-spacing:--spacing(6)]">
+          <CardHeader className="gap-1.5">
+            <div className="mb-1 flex size-10 items-center justify-center rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+              <CheckCircle2Icon className="size-5" aria-hidden="true" />
+            </div>
+            <CardTitle>
+              <h1 id="registered-heading" className="text-2xl font-semibold">
+                Account ready
+              </h1>
+            </CardTitle>
+            <CardDescription>
+              If that address was available, your account has been created. You
+              can log in now.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button asChild size="lg" className="h-10 w-full">
+              <Link to="/login">Continue to log in</Link>
+            </Button>
+          </CardContent>
+        </Card>
       </section>
     );
   }
 
   return (
-    <section className="card auth-card" aria-labelledby="register-heading">
-      <h1 id="register-heading">Create an account</h1>
-      <p className="muted">
-        Unlock custom slugs, expiration dates, click limits, and 30-day
-        analytics.
-      </p>
-      <form onSubmit={handleSubmit} className="stack" method="post">
-        <div className="field">
-          <label htmlFor="name">Name</label>
-          <input
-            id="name"
-            name="name"
-            type="text"
-            autoComplete="name"
-            minLength={2}
-            required
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              if (error) setError(null);
-            }}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="email">Email</label>
-          <input
-            id="email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            required
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value);
-              if (error) setError(null);
-            }}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="password">Password</label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="new-password"
-            minLength={6}
-            required
-            value={password}
-            onChange={(e) => {
-              setPassword(e.target.value);
-              if (error) setError(null);
-            }}
-          />
-        </div>
-        <button type="submit" className="btn primary" disabled={isPending}>
-          {isPending ? "Creating account…" : "Sign up"}
-        </button>
-      </form>
-      {error && (
-        <p role="alert" className="alert error">
-          {error}
-        </p>
-      )}
-      <p className="muted">
-        Already have an account? <Link to="/login">Log in</Link>.
-      </p>
+    <section
+      className="mx-auto w-full max-w-md py-4 sm:py-8"
+      aria-labelledby="register-heading"
+    >
+      <Card className="shadow-sm [--card-spacing:--spacing(6)]">
+        <CardHeader className="gap-1.5">
+          <div className="mb-1 flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <UserPlusIcon className="size-5" aria-hidden="true" />
+          </div>
+          <CardTitle>
+            <h1 id="register-heading" className="text-2xl font-semibold">
+              Create an account
+            </h1>
+          </CardTitle>
+          <CardDescription>
+            Unlock custom slugs, expiration dates, click limits, and 30-day
+            analytics.
+          </CardDescription>
+        </CardHeader>
+
+        <CardContent className="flex flex-col gap-4">
+          <form
+            onSubmit={handleSubmit}
+            className="flex flex-col gap-4"
+            method="post"
+          >
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="name">Name</Label>
+              <Input
+                id="name"
+                name="name"
+                type="text"
+                placeholder="Ada Lovelace"
+                autoComplete="name"
+                minLength={2}
+                required
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (error) setError(null);
+                }}
+                className="h-10"
+              />
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="email">Email</Label>
+              <Input
+                id="email"
+                name="email"
+                type="email"
+                placeholder="you@example.com"
+                autoComplete="email"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                required
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (error) setError(null);
+                }}
+                className="h-10"
+              />
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="password">Password</Label>
+              <Input
+                id="password"
+                name="password"
+                type="password"
+                autoComplete="new-password"
+                minLength={6}
+                required
+                aria-describedby="password-hint"
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (error) setError(null);
+                }}
+                className="h-10"
+              />
+              <span id="password-hint" className="text-xs text-muted-foreground">
+                At least 6 characters.
+              </span>
+            </div>
+
+            {error && (
+              <Alert variant="destructive">
+                <AlertCircleIcon className="size-4" aria-hidden="true" />
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+
+            <Button
+              type="submit"
+              size="lg"
+              disabled={isPending}
+              className="mt-1 h-10 w-full"
+            >
+              {isPending ? (
+                <>
+                  <Loader2Icon
+                    className="size-4 animate-spin"
+                    aria-hidden="true"
+                  />
+                  Creating account…
+                </>
+              ) : (
+                "Sign up"
+              )}
+            </Button>
+          </form>
+        </CardContent>
+
+        <CardFooter className="justify-center text-sm text-muted-foreground">
+          <span>
+            Already have an account?{" "}
+            <Link
+              to="/login"
+              className="font-medium text-primary underline-offset-4 hover:underline"
+            >
+              Log in
+            </Link>
+            .
+          </span>
+        </CardFooter>
+      </Card>
     </section>
   );
 }

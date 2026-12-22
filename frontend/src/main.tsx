@@ -2,8 +2,12 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "react-router";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { syncDocumentTheme } from "@/lib/theme";
 import { router } from "./routes";
-import "./styles.css";
+import "./index.css";
+
+syncDocumentTheme();
 
 const root = document.getElementById("root");
 
@@ -23,7 +27,9 @@ const queryClient = new QueryClient({
 ReactDOM.createRoot(root).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
+      <TooltipProvider delayDuration={200}>
+        <RouterProvider router={router} />
+      </TooltipProvider>
     </QueryClientProvider>
   </React.StrictMode>,
 );
