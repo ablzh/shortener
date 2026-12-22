@@ -66,13 +66,15 @@ workers:
 
 # Mailer Configuration.
 mailer:
-  # SMTP disabled for now (stubbed in memory) so registration works without SMTP credentials.
-  stub: true
+  # SMTP mailer configuration (set MAILER_HOST, MAILER_USER, MAILER_PASSWORD in production).
   smtp:
-    enable: false
-    host: <%= get_env(name="MAILER_HOST", default="localhost") %>
+    enable: true
+    host: '<%= get_env(name="MAILER_HOST") %>'
     port: <%= get_env(name="MAILER_PORT", default="587") %>
-    secure: true
+    secure: <%= get_env(name="MAILER_SECURE", default="true") %>
+    auth:
+      user: '<%= get_env(name="MAILER_USER") %>'
+      password: '<%= get_env(name="MAILER_PASSWORD") %>'
 
 # Initializers Configuration
 # initializers:
@@ -119,3 +121,4 @@ auth:
 settings:
   base_url: '<%= get_env(name="APP_BASE_URL") %>'
   ip_salt: '<%= get_env(name="APP_IP_SALT") %>'
+  mail_from: '<%= get_env(name="APP_MAIL_FROM", default="Shortener <noreply@bot.ablzh.dev>") %>'

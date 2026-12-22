@@ -1,1 +1,1 @@
-Welcome {{name}}
+Your verification code: {{otpCode}}

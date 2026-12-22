@@ -1,5 +1,5 @@
 use axum::http::{header, HeaderValue};
-use loco_rs::{testing::prelude::*, TestServer};
+use loco_rs::{app::AppContext, testing::prelude::*, TestServer};
 use serial_test::serial;
 use shortener::{
     app::App,
@@ -16,6 +16,7 @@ const CHROME_DESKTOP_UA: &str =
 
 async fn register_and_login(
     request: &TestServer,
+    ctx: &AppContext,
     email: &str,
     password: &str,
     name: &str,
@@ -30,15 +31,16 @@ async fn register_and_login(
         .await;
     assert_eq!(reg.status_code(), 200);
 
-    let login = request
-        .post("/api/auth/login")
+    let otp = prepare_data::extract_latest_otp(ctx);
+    let verify = request
+        .post("/api/auth/verify")
         .json(&serde_json::json!({
             "email": email,
-            "password": password,
+            "code": otp,
         }))
         .await;
-    assert_eq!(login.status_code(), 200);
-    let body: LoginResponse = serde_json::from_str(&login.text()).unwrap();
+    assert_eq!(verify.status_code(), 200);
+    let body: LoginResponse = serde_json::from_str(&verify.text()).unwrap();
     body.token
 }
 
@@ -115,8 +117,14 @@ async fn mutations_and_clicks_emit_strictly_user_scoped_events() {
         let user_a = prepare_data::init_user_login(&request, &ctx).await;
         let (a_key, a_val) = prepare_data::auth_header(&user_a.token);
 
-        let token_b =
-            register_and_login(&request, "sse_user_b@example.com", "password123", "User B").await;
+        let token_b = register_and_login(
+            &request,
+            &ctx,
+            "sse_user_b@example.com",
+            "password123",
+            "User B",
+        )
+        .await;
         let (b_key, b_val) = prepare_data::auth_header(&token_b);
 
         let bus = RealtimeBus::from_context(&ctx).expect("realtime bus initialized");

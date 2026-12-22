@@ -1,0 +1,57 @@
+# Kamal 2 deployment configuration for Shortener (Loco.rs + SQLite + React SPA)
+# Export KAMAL_SERVER_IP and KAMAL_SSH_USER before running Kamal
+# (e.g. `set -a; source .env; set +a; kamal deploy`).
+
+service: shortener
+
+# GHCR image path WITHOUT the `ghcr.io/` prefix (Kamal prepends `registry.server` automatically).
+# Example: ablzh/shortener -> ghcr.io/ablzh/shortener
+image: ablzh/shortener
+
+servers:
+  web:
+    - '<%= ENV.fetch("KAMAL_SERVER_IP") %>'
+
+proxy:
+  ssl: true
+  host: ablzh.dev
+  app_port: 5150
+  healthcheck:
+    path: /_health
+  # Keep SSE (/api/realtime/events) unbuffered.
+  buffering:
+    responses: false
+
+registry:
+  server: ghcr.io
+  username: ablzh
+  password:
+    - KAMAL_REGISTRY_PASSWORD
+
+ssh:
+  user: '<%= ENV.fetch("KAMAL_SSH_USER") %>'
+
+builder:
+  arch: amd64
+  # Rust compilation under QEMU on Apple Silicon can be slow.
+  # If your server has >= 4 GB RAM, you can uncomment the line below to build natively on the VPS:
+  # remote: ssh://USER@SERVER_IP
+
+# Persistent Docker volume for SQLite (/app/data/shortener.sqlite).
+# Docker creates `shortener_data` automatically on first deploy.
+volumes:
+  - "shortener_data:/app/data"
+
+env:
+  clear:
+    APP_BASE_URL: https://ablzh.dev
+    APP_MAIL_FROM: "Shortener <noreply@bot.ablzh.dev>"
+    # Brevo SMTP settings (https://app.brevo.com/settings/keys/smtp)
+    MAILER_HOST: smtp-relay.brevo.com
+    MAILER_PORT: "587"
+    MAILER_SECURE: "true"
+  secret:
+    - JWT_SECRET
+    - APP_IP_SALT
+    - MAILER_USER
+    - MAILER_PASSWORD

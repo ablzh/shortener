@@ -33,6 +33,7 @@ export function Login() {
   const [password, setPassword] = useState("");
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsVerification, setNeedsVerification] = useState(false);
 
   if (isAuthenticated) {
     return <Navigate to="/dashboard" replace />;
@@ -41,23 +42,29 @@ export function Login() {
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
+    setNeedsVerification(false);
     setIsPending(true);
     try {
       const res = await post<LoginResponse>("/api/auth/login", {
-        email,
+        email: email.trim(),
         password,
       });
       queryClient.clear();
       setToken(res.token);
       navigate("/dashboard", { replace: true });
     } catch (err) {
-      setError(
-        err instanceof ApiClientError
-          ? err.status === 401
-            ? "Invalid email or password."
-            : err.message
-          : "Failed to log in.",
-      );
+      if (err instanceof ApiClientError) {
+        if (err.status === 403 && err.body?.code === "email_not_verified") {
+          setNeedsVerification(true);
+          setError(err.message);
+        } else if (err.status === 401) {
+          setError("Invalid email or password.");
+        } else {
+          setError(err.message);
+        }
+      } else {
+        setError("Failed to log in.");
+      }
     } finally {
       setIsPending(false);
     }
@@ -106,13 +113,22 @@ export function Login() {
                 onChange={(e) => {
                   setEmail(e.target.value);
                   if (error) setError(null);
+                  if (needsVerification) setNeedsVerification(false);
                 }}
                 className="h-10"
               />
             </div>
 
             <div className="flex flex-col gap-2">
-              <Label htmlFor="password">Password</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="password">Password</Label>
+                <Link
+                  to="/forgot-password"
+                  className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  Forgot password?
+                </Link>
+              </div>
               <Input
                 id="password"
                 name="password"
@@ -131,7 +147,24 @@ export function Login() {
             {error && (
               <Alert variant="destructive">
                 <AlertCircleIcon className="size-4" aria-hidden="true" />
-                <AlertDescription>{error}</AlertDescription>
+                <AlertDescription className="flex flex-col gap-2">
+                  <span>{error}</span>
+                  {needsVerification && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="w-fit"
+                      onClick={() =>
+                        navigate("/register", {
+                          state: { verifyEmail: email.trim() },
+                        })
+                      }
+                    >
+                      Enter verification code
+                    </Button>
+                  )}
+                </AlertDescription>
               </Alert>
             )}
 

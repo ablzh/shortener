@@ -4,7 +4,7 @@
 use loco_rs::prelude::*;
 use serde_json::json;
 
-use crate::models::users;
+use crate::{data::settings::AppSettings, models::users};
 
 static welcome: Dir<'_> = include_dir!("src/mailers/auth/welcome");
 static forgot: Dir<'_> = include_dir!("src/mailers/auth/forgot");
@@ -14,21 +14,23 @@ static magic_link: Dir<'_> = include_dir!("src/mailers/auth/magic_link");
 pub struct AuthMailer {}
 impl Mailer for AuthMailer {}
 impl AuthMailer {
-    /// Sending welcome email the the given user
+    /// Send the 6-digit email verification OTP code to a newly registered user.
     ///
     /// # Errors
-    ///
-    /// When email sending is failed
-    pub async fn send_welcome(ctx: &AppContext, user: &users::Model) -> Result<()> {
+    /// Returns an error if settings fail to load or email delivery fails.
+    pub async fn send_welcome(ctx: &AppContext, user: &users::Model, otp_code: &str) -> Result<()> {
+        let settings = AppSettings::from_context(ctx)?;
         Self::mail_template(
             ctx,
             &welcome,
             mailer::Args {
+                from: Some(settings.mail_from),
                 to: user.email.clone(),
                 locals: json!({
                   "name": user.name,
-                  "verifyToken": user.email_verification_token,
-                  "host": ctx.config.server.full_url()
+                  "otpCode": otp_code,
+                  "expiresMinutes": users::VERIFICATION_OTP_EXPIRATION_MIN,
+                  "host": settings.base_url
                 }),
                 ..Default::default()
             },
@@ -38,21 +40,23 @@ impl AuthMailer {
         Ok(())
     }
 
-    /// Sending forgot password email
+    /// Send the password reset email containing the reset link.
     ///
     /// # Errors
-    ///
-    /// When email sending is failed
+    /// Returns an error if settings fail to load or email delivery fails.
     pub async fn forgot_password(ctx: &AppContext, user: &users::Model) -> Result<()> {
+        let settings = AppSettings::from_context(ctx)?;
         Self::mail_template(
             ctx,
             &forgot,
             mailer::Args {
+                from: Some(settings.mail_from),
                 to: user.email.clone(),
                 locals: json!({
                   "name": user.name,
                   "resetToken": user.reset_token,
-                  "host": ctx.config.server.full_url()
+                  "expiresMinutes": users::RESET_TOKEN_EXPIRATION_MIN,
+                  "host": settings.base_url
                 }),
                 ..Default::default()
             },
@@ -62,23 +66,24 @@ impl AuthMailer {
         Ok(())
     }
 
-    /// Sends a magic link authentication email to the user.
+    /// Send a magic link authentication email to the user.
     ///
     /// # Errors
-    ///
-    /// When email sending is failed
+    /// Returns an error if the magic link token is missing or email delivery fails.
     pub async fn send_magic_link(ctx: &AppContext, user: &users::Model) -> Result<()> {
+        let settings = AppSettings::from_context(ctx)?;
         Self::mail_template(
             ctx,
             &magic_link,
             mailer::Args {
+                from: Some(settings.mail_from),
                 to: user.email.clone(),
                 locals: json!({
                   "name": user.name,
                   "token": user.magic_link_token.clone().ok_or_else(|| Error::string(
                             "the user model not contains magic link token",
                     ))?,
-                  "host": ctx.config.server.full_url()
+                  "host": settings.base_url
                 }),
                 ..Default::default()
             },

@@ -127,3 +127,4 @@ auth:
 settings:
   base_url: '<%= get_env(name="APP_BASE_URL", default="http://localhost:5150") %>'
   ip_salt: '<%= get_env(name="APP_IP_SALT", default="dev-local-salt-change-in-prod") %>'
+  mail_from: '<%= get_env(name="APP_MAIL_FROM", default="Shortener <noreply@bot.ablzh.dev>") %>'

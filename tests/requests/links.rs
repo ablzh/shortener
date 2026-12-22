@@ -1,6 +1,6 @@
 use axum::http::{HeaderName, HeaderValue};
 use chrono::{Duration, Utc};
-use loco_rs::{testing::prelude::*, TestServer};
+use loco_rs::{app::AppContext, testing::prelude::*, TestServer};
 use sea_orm::EntityTrait;
 use serial_test::serial;
 use shortener::{
@@ -17,6 +17,7 @@ use super::prepare_data;
 
 async fn register_and_login(
     request: &TestServer,
+    ctx: &AppContext,
     email: &str,
     password: &str,
     name: &str,
@@ -31,15 +32,16 @@ async fn register_and_login(
         .await;
     assert_eq!(reg.status_code(), 200);
 
-    let login = request
-        .post("/api/auth/login")
+    let otp = prepare_data::extract_latest_otp(ctx);
+    let verify = request
+        .post("/api/auth/verify")
         .json(&serde_json::json!({
             "email": email,
-            "password": password,
+            "code": otp,
         }))
         .await;
-    assert_eq!(login.status_code(), 200);
-    let body: LoginResponse = serde_json::from_str(&login.text()).unwrap();
+    assert_eq!(verify.status_code(), 200);
+    let body: LoginResponse = serde_json::from_str(&verify.text()).unwrap();
     body.token
 }
 
@@ -179,8 +181,14 @@ async fn owner_crud_slug_immutability_and_isolation() {
         let user_a = prepare_data::init_user_login(&request, &ctx).await;
         let (a_key, a_val) = prepare_data::auth_header(&user_a.token);
 
-        let token_b =
-            register_and_login(&request, "user_b@example.com", "password123", "User B").await;
+        let token_b = register_and_login(
+            &request,
+            &ctx,
+            "user_b@example.com",
+            "password123",
+            "User B",
+        )
+        .await;
         let (b_key, b_val) = prepare_data::auth_header(&token_b);
 
         // User A creates a link

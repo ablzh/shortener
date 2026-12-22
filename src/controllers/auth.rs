@@ -1,15 +1,20 @@
+use std::sync::OnceLock;
+
+use axum::http::StatusCode;
+use chrono::Utc;
+use loco_rs::{controller::ErrorDetail, environment::Environment, prelude::*};
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+
 use crate::{
+    data::settings::AppSettings,
     mailers::auth::AuthMailer,
     models::{
         _entities::users,
-        users::{LoginParams, RegisterParams},
+        users::{LoginParams, RegisterParams, VerifyOtpOutcome},
     },
     views::auth::{CurrentResponse, LoginResponse},
 };
-use loco_rs::prelude::*;
-use regex::Regex;
-use serde::{Deserialize, Serialize};
-use std::sync::OnceLock;
 
 pub static EMAIL_DOMAIN_RE: OnceLock<Regex> = OnceLock::new();
 
@@ -17,6 +22,16 @@ fn get_allow_email_domain_re() -> &'static Regex {
     EMAIL_DOMAIN_RE.get_or_init(|| {
         Regex::new(r"@example\.com$|@gmail\.com$").expect("Failed to compile regex")
     })
+}
+
+fn normalize_email(raw: &str) -> String {
+    raw.trim().to_ascii_lowercase()
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct VerifyOtpParams {
+    pub email: String,
+    pub code: String,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -40,68 +55,145 @@ pub struct ResendVerificationParams {
     pub email: String,
 }
 
-/// Register function creates a new user with the given parameters and sends a
-/// welcome email to the user
+/// Register creates an unverified user (or refreshes an unverified pending registration)
+/// and sends a 6-digit OTP verification code via email.
 #[debug_handler]
 async fn register(
     State(ctx): State<AppContext>,
     Json(params): Json<RegisterParams>,
 ) -> Result<Response> {
-    let res = users::Model::create_with_password(&ctx.db, &params).await;
-
-    let user = match res {
-        Ok(user) => user,
-        Err(err) => {
-            tracing::info!(
-                message = err.to_string(),
-                user_email = &params.email,
-                "could not register user",
-            );
-            return format::json(());
-        }
+    let settings = AppSettings::from_context(&ctx)?;
+    let normalized = RegisterParams {
+        email: normalize_email(&params.email),
+        password: params.password,
+        name: params.name.trim().to_string(),
     };
 
-    let user = user
+    let user = match users::Model::find_by_email(&ctx.db, &normalized.email).await {
+        Ok(existing) => {
+            if existing.email_verified_at.is_some() {
+                tracing::info!(
+                    user_email = &normalized.email,
+                    "skipping registration for already verified email"
+                );
+                return format::json(());
+            }
+            existing
+                .into_active_model()
+                .refresh_unverified_registration(&ctx.db, &normalized)
+                .await?
+        }
+        Err(ModelError::EntityNotFound) => {
+            users::Model::create_with_password(&ctx.db, &normalized).await?
+        }
+        Err(err) => return Err(err.into()),
+    };
+
+    let (user, otp_code) = user
         .into_active_model()
-        .set_email_verification_sent(&ctx.db)
+        .issue_verification_otp(&ctx.db, &settings.ip_salt)
         .await?;
 
-    AuthMailer::send_welcome(&ctx, &user).await?;
-
-    format::json(())
-}
-
-/// Verify register user. if the user not verified his email, he can't login to
-/// the system.
-#[debug_handler]
-async fn verify(State(ctx): State<AppContext>, Path(token): Path<String>) -> Result<Response> {
-    let Ok(user) = users::Model::find_by_verification_token(&ctx.db, &token).await else {
-        return unauthorized("invalid token");
-    };
-
-    if user.email_verified_at.is_some() {
-        tracing::info!(pid = user.pid.to_string(), "user already verified");
-    } else {
-        let active_model = user.into_active_model();
-        let user = active_model.verified(&ctx.db).await?;
-        tracing::info!(pid = user.pid.to_string(), "user verified");
+    if ctx.environment != Environment::Production {
+        tracing::info!(
+            email = %user.email,
+            otp_code = %otp_code,
+            "issued email verification OTP (non-production)"
+        );
     }
 
+    AuthMailer::send_welcome(&ctx, &user, &otp_code).await?;
+
     format::json(())
 }
 
-/// In case the user forgot his password  this endpoints generate a forgot token
-/// and send email to the user. In case the email not found in our DB, we are
-/// returning a valid request for security reasons (not exposing users DB
-/// list).
+/// Verify a user's registration with their 6-digit email OTP code and immediately sign them in.
+#[debug_handler]
+async fn verify_otp(
+    State(ctx): State<AppContext>,
+    Json(params): Json<VerifyOtpParams>,
+) -> Result<Response> {
+    let settings = AppSettings::from_context(&ctx)?;
+    let email = normalize_email(&params.email);
+    let code = params.code.trim();
+
+    if code.len() != 6 || !code.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(Error::CustomError(
+            StatusCode::BAD_REQUEST,
+            ErrorDetail::new(
+                "invalid_code",
+                "Please enter the 6-digit verification code.",
+            ),
+        ));
+    }
+
+    let Ok(user) = users::Model::find_by_email(&ctx.db, &email).await else {
+        return Err(Error::CustomError(
+            StatusCode::BAD_REQUEST,
+            ErrorDetail::new("invalid_code", "Invalid verification code."),
+        ));
+    };
+
+    let (user, outcome) = user
+        .verify_otp(&ctx.db, code, &settings.ip_salt, Utc::now())
+        .await?;
+
+    match outcome {
+        VerifyOtpOutcome::Verified => {
+            let jwt_secret = ctx.config.get_jwt_config()?;
+            let token = user
+                .generate_jwt(&jwt_secret.secret, jwt_secret.expiration)
+                .or_else(|_| unauthorized("unauthorized!"))?;
+            tracing::info!(pid = user.pid.to_string(), "user verified via OTP");
+            format::json(LoginResponse::new(&user, &token))
+        }
+        VerifyOtpOutcome::AlreadyVerified => Err(Error::CustomError(
+            StatusCode::BAD_REQUEST,
+            ErrorDetail::new(
+                "already_verified",
+                "This email is already verified. Please log in.",
+            ),
+        )),
+        VerifyOtpOutcome::InvalidCode { remaining_attempts } => Err(Error::CustomError(
+            StatusCode::BAD_REQUEST,
+            ErrorDetail::new(
+                "invalid_code",
+                format!("Invalid verification code. {remaining_attempts} attempt(s) remaining."),
+            ),
+        )),
+        VerifyOtpOutcome::TooManyAttempts => Err(Error::CustomError(
+            StatusCode::TOO_MANY_REQUESTS,
+            ErrorDetail::new(
+                "too_many_attempts",
+                "Too many invalid attempts. Please request a new verification code.",
+            ),
+        )),
+        VerifyOtpOutcome::Expired => Err(Error::CustomError(
+            StatusCode::BAD_REQUEST,
+            ErrorDetail::new(
+                "code_expired",
+                "Verification code has expired. Please request a new code.",
+            ),
+        )),
+        VerifyOtpOutcome::NoActiveCode => Err(Error::CustomError(
+            StatusCode::BAD_REQUEST,
+            ErrorDetail::new(
+                "no_active_code",
+                "No active verification code. Please request a new code.",
+            ),
+        )),
+    }
+}
+
+/// Generate a password reset token and email a reset link.
+/// Always responds `200` to avoid exposing registered email addresses.
 #[debug_handler]
 async fn forgot(
     State(ctx): State<AppContext>,
     Json(params): Json<ForgotParams>,
 ) -> Result<Response> {
-    let Ok(user) = users::Model::find_by_email(&ctx.db, &params.email).await else {
-        // we don't want to expose our users email. if the email is invalid we still
-        // returning success to the caller
+    let email = normalize_email(&params.email);
+    let Ok(user) = users::Model::find_by_email(&ctx.db, &email).await else {
         return format::json(());
     };
 
@@ -115,16 +207,29 @@ async fn forgot(
     format::json(())
 }
 
-/// reset user password by the given parameters
+/// Reset user password using the emailed token.
 #[debug_handler]
 async fn reset(State(ctx): State<AppContext>, Json(params): Json<ResetParams>) -> Result<Response> {
-    let Ok(user) = users::Model::find_by_reset_token(&ctx.db, &params.token).await else {
-        // we don't want to expose our users email. if the email is invalid we still
-        // returning success to the caller
-        tracing::info!("reset token not found");
+    if params.password.len() < 6 {
+        return Err(Error::CustomError(
+            StatusCode::BAD_REQUEST,
+            ErrorDetail::new(
+                "invalid_password",
+                "Password must be at least 6 characters long.",
+            ),
+        ));
+    }
 
-        return format::json(());
+    let Ok(user) = users::Model::find_by_reset_token(&ctx.db, params.token.trim()).await else {
+        return Err(Error::CustomError(
+            StatusCode::BAD_REQUEST,
+            ErrorDetail::new(
+                "invalid_reset_token",
+                "Password reset link is invalid or has expired.",
+            ),
+        ));
     };
+
     user.into_active_model()
         .reset_password(&ctx.db, &params.password)
         .await?;
@@ -132,25 +237,31 @@ async fn reset(State(ctx): State<AppContext>, Json(params): Json<ResetParams>) -
     format::json(())
 }
 
-/// Creates a user login and returns a token
+/// Authenticate a verified user and issue a JWT.
 #[debug_handler]
 async fn login(State(ctx): State<AppContext>, Json(params): Json<LoginParams>) -> Result<Response> {
-    let Ok(user) = users::Model::find_by_email(&ctx.db, &params.email).await else {
-        tracing::debug!(
-            email = params.email,
-            "login attempt with non-existent email"
-        );
+    let email = normalize_email(&params.email);
+    let Ok(user) = users::Model::find_by_email(&ctx.db, &email).await else {
+        tracing::debug!(email = email, "login attempt with non-existent email");
         return unauthorized("Invalid credentials!");
     };
 
     let valid = user.verify_password(&params.password);
-
     if !valid {
         return unauthorized("unauthorized!");
     }
 
-    let jwt_secret = ctx.config.get_jwt_config()?;
+    if user.email_verified_at.is_none() {
+        return Err(Error::CustomError(
+            StatusCode::FORBIDDEN,
+            ErrorDetail::new(
+                "email_not_verified",
+                "Please verify your email address with the 6-digit code before logging in.",
+            ),
+        ));
+    }
 
+    let jwt_secret = ctx.config.get_jwt_config()?;
     let token = user
         .generate_jwt(&jwt_secret.secret, jwt_secret.expiration)
         .or_else(|_| unauthorized("unauthorized!"))?;
@@ -164,20 +275,6 @@ async fn current(auth: auth::JWT, State(ctx): State<AppContext>) -> Result<Respo
     format::json(CurrentResponse::new(&user))
 }
 
-/// Magic link authentication provides a secure and passwordless way to log in to the application.
-///
-/// # Flow
-/// 1. **Request a Magic Link**:
-///    A registered user sends a POST request to `/magic-link` with their email.
-///    If the email exists, a short-lived, one-time-use token is generated and sent to the user's email.
-///    For security and to avoid exposing whether an email exists, the response always returns 200, even if the email is invalid.
-///
-/// 2. **Click the Magic Link**:
-///    The user clicks the link (/magic-link/{token}), which validates the token and its expiration.
-///    If valid, the server generates a JWT and responds with a [`LoginResponse`].
-///    If invalid or expired, an unauthorized response is returned.
-///
-/// This flow enhances security by avoiding traditional passwords and providing a seamless login experience.
 async fn magic_link(
     State(ctx): State<AppContext>,
     Json(params): Json<MagicLinkParams>,
@@ -191,9 +288,8 @@ async fn magic_link(
         return bad_request("invalid request");
     }
 
-    let Ok(user) = users::Model::find_by_email(&ctx.db, &params.email).await else {
-        // we don't want to expose our users email. if the email is invalid we still
-        // returning success to the caller
+    let Ok(user) = users::Model::find_by_email(&ctx.db, &normalize_email(&params.email)).await
+    else {
         tracing::debug!(email = params.email, "user not found by email");
         return format::empty_json();
     };
@@ -204,21 +300,16 @@ async fn magic_link(
     format::empty_json()
 }
 
-/// Verifies a magic link token and authenticates the user.
 async fn magic_link_verify(
     Path(token): Path<String>,
     State(ctx): State<AppContext>,
 ) -> Result<Response> {
     let Ok(user) = users::Model::find_by_magic_token(&ctx.db, &token).await else {
-        // we don't want to expose our users email. if the email is invalid we still
-        // returning success to the caller
         return unauthorized("unauthorized!");
     };
 
     let user = user.into_active_model().clear_magic_link(&ctx.db).await?;
-
     let jwt_secret = ctx.config.get_jwt_config()?;
-
     let token = user
         .generate_jwt(&jwt_secret.secret, jwt_secret.expiration)
         .or_else(|_| unauthorized("unauthorized!"))?;
@@ -226,16 +317,17 @@ async fn magic_link_verify(
     format::json(LoginResponse::new(&user, &token))
 }
 
+/// Resend a fresh 6-digit verification OTP for an unverified email (rate-limited with a 60s cooldown).
 #[debug_handler]
 async fn resend_verification_email(
     State(ctx): State<AppContext>,
     Json(params): Json<ResendVerificationParams>,
 ) -> Result<Response> {
-    let Ok(user) = users::Model::find_by_email(&ctx.db, &params.email).await else {
-        tracing::info!(
-            email = params.email,
-            "User not found for resend verification"
-        );
+    let settings = AppSettings::from_context(&ctx)?;
+    let email = normalize_email(&params.email);
+
+    let Ok(user) = users::Model::find_by_email(&ctx.db, &email).await else {
+        tracing::info!(email = email, "User not found for resend verification");
         return format::json(());
     };
 
@@ -247,13 +339,31 @@ async fn resend_verification_email(
         return format::json(());
     }
 
-    let user = user
+    if let Some(retry_after) = user.verification_resend_retry_after(Utc::now()) {
+        return Err(Error::CustomError(
+            StatusCode::TOO_MANY_REQUESTS,
+            ErrorDetail::new(
+                "resend_cooldown",
+                format!("Please wait {retry_after}s before requesting another code."),
+            ),
+        ));
+    }
+
+    let (user, otp_code) = user
         .into_active_model()
-        .set_email_verification_sent(&ctx.db)
+        .issue_verification_otp(&ctx.db, &settings.ip_salt)
         .await?;
 
-    AuthMailer::send_welcome(&ctx, &user).await?;
-    tracing::info!(pid = user.pid.to_string(), "Verification email re-sent");
+    if ctx.environment != Environment::Production {
+        tracing::info!(
+            email = %user.email,
+            otp_code = %otp_code,
+            "re-issued email verification OTP (non-production)"
+        );
+    }
+
+    AuthMailer::send_welcome(&ctx, &user, &otp_code).await?;
+    tracing::info!(pid = user.pid.to_string(), "Verification OTP re-sent");
 
     format::json(())
 }
@@ -262,7 +372,7 @@ pub fn routes() -> Routes {
     Routes::new()
         .prefix("/api/auth")
         .add("/register", post(register))
-        .add("/verify/{token}", get(verify))
+        .add("/verify", post(verify_otp))
         .add("/login", post(login))
         .add("/forgot", post(forgot))
         .add("/reset", post(reset))

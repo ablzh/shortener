@@ -1,13 +1,32 @@
 use axum::http::{HeaderName, HeaderValue};
 use loco_rs::{app::AppContext, TestServer};
+use regex::Regex;
 use shortener::{models::users, views::auth::LoginResponse};
 
 const USER_EMAIL: &str = "test@loco.com";
-const USER_PASSWORD: &str = "1234";
+const USER_PASSWORD: &str = "123456";
 
 pub struct LoggedInUser {
     pub user: users::Model,
     pub token: String,
+}
+
+/// Extract the 6-digit OTP code from the most recently delivered email message.
+pub fn extract_latest_otp(ctx: &AppContext) -> String {
+    let deliveries = ctx
+        .mailer
+        .as_ref()
+        .expect("stub mailer should be configured in test.yaml")
+        .deliveries();
+    let message = deliveries
+        .messages
+        .last()
+        .expect("at least one email should have been delivered");
+    let re = Regex::new(r"Your verification code:\s*(\d{6})").expect("valid otp regex");
+    re.captures(message)
+        .and_then(|caps| caps.get(1))
+        .map(|m| m.as_str().to_string())
+        .expect("verification email should contain a 6-digit OTP code in Subject")
 }
 
 pub async fn init_user_login(request: &TestServer, ctx: &AppContext) -> LoggedInUser {
@@ -17,30 +36,23 @@ pub async fn init_user_login(request: &TestServer, ctx: &AppContext) -> LoggedIn
         "password": USER_PASSWORD
     });
 
-    //Creating a new user
-    request
+    let reg = request
         .post("/api/auth/register")
         .json(&register_payload)
         .await;
-    let user = users::Model::find_by_email(&ctx.db, USER_EMAIL)
-        .await
-        .unwrap();
+    assert_eq!(reg.status_code(), 200);
 
-    let verify_payload = serde_json::json!({
-        "token": user.email_verification_token,
-    });
-
-    request.post("/api/auth/verify").json(&verify_payload).await;
-
-    let response = request
-        .post("/api/auth/login")
+    let otp_code = extract_latest_otp(ctx);
+    let verify = request
+        .post("/api/auth/verify")
         .json(&serde_json::json!({
             "email": USER_EMAIL,
-            "password": USER_PASSWORD
+            "code": otp_code
         }))
         .await;
+    assert_eq!(verify.status_code(), 200);
 
-    let login_response: LoginResponse = serde_json::from_str(&response.text()).unwrap();
+    let login_response: LoginResponse = serde_json::from_str(&verify.text()).unwrap();
 
     LoggedInUser {
         user: users::Model::find_by_email(&ctx.db, USER_EMAIL)

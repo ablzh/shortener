@@ -1,6 +1,7 @@
 use loco_rs::prelude::*;
 
 use crate::{
+    data::settings::AppSettings,
     mailers::auth::AuthMailer,
     models::{_entities::users, users::RegisterParams},
 };
@@ -54,10 +55,11 @@ impl Task for UserCreate {
             }
         };
 
-        // Set email verification sent (same as register controller)
-        let user = user
+        // Issue verification OTP (same as register controller)
+        let settings = AppSettings::from_context(app_context)?;
+        let (user, otp_code) = user
             .into_active_model()
-            .set_email_verification_sent(&app_context.db)
+            .issue_verification_otp(&app_context.db, &settings.ip_salt)
             .await
             .map_err(|err| {
                 tracing::error!(
@@ -69,7 +71,7 @@ impl Task for UserCreate {
             })?;
 
         // Send welcome email (same as register controller)
-        AuthMailer::send_welcome(app_context, &user)
+        AuthMailer::send_welcome(app_context, &user, &otp_code)
             .await
             .map_err(|err| {
                 tracing::error!(

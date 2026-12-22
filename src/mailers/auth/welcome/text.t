@@ -1,4 +1,7 @@
-Welcome {{name}}, you can now log in.
-  Verify your account with the link below:
+Hi {{name}},
 
-  {{host}}/api/auth/verify/{{verifyToken}}
+Use the following 6-digit code to finish creating your account:
+
+{{otpCode}}
+
+This code expires in {{expiresMinutes}} minutes. If you did not request this, you can safely ignore this email.

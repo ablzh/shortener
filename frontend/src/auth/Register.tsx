@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, Navigate, useNavigate } from "react-router";
+import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircleIcon,
+  ArrowLeftIcon,
   CheckCircle2Icon,
   Loader2Icon,
+  MailCheckIcon,
   UserPlusIcon,
 } from "lucide-react";
 import { ApiClientError, post } from "@/api/client";
@@ -30,74 +32,262 @@ interface LoginResponse {
   is_verified: boolean;
 }
 
+interface RegisterLocationState {
+  verifyEmail?: string;
+}
+
+const RESEND_COOLDOWN_SECONDS = 60;
+
 export function Register() {
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
   const isAuthenticated = useIsAuthenticated();
+
+  const initialVerifyEmail =
+    (location.state as RegisterLocationState | null)?.verifyEmail?.trim() ?? "";
+
+  const [step, setStep] = useState<"register" | "verify">(
+    initialVerifyEmail ? "verify" : "register",
+  );
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialVerifyEmail);
   const [password, setPassword] = useState("");
+  const [otpCode, setOtpCode] = useState("");
   const [isPending, setIsPending] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [isDone, setIsDone] = useState(false);
+  const [info, setInfo] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldown]);
 
   if (isAuthenticated) {
     return <Navigate to="/dashboard" replace />;
   }
 
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  async function handleRegisterSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
+    setInfo(null);
     setIsPending(true);
     try {
-      await post<null>("/api/auth/register", { name, email, password });
-      try {
-        const res = await post<LoginResponse>("/api/auth/login", {
-          email,
-          password,
-        });
-        queryClient.clear();
-        setToken(res.token);
-        navigate("/dashboard", { replace: true });
-        return;
-      } catch {
-        setIsDone(true);
-      }
+      const normalizedEmail = email.trim();
+      await post<null>("/api/auth/register", {
+        name: name.trim(),
+        email: normalizedEmail,
+        password,
+      });
+      setEmail(normalizedEmail);
+      setOtpCode("");
+      setCooldown(RESEND_COOLDOWN_SECONDS);
+      setStep("verify");
     } catch (err) {
       setError(
-        err instanceof ApiClientError ? err.message : "Failed to register",
+        err instanceof ApiClientError ? err.message : "Failed to register.",
       );
     } finally {
       setIsPending(false);
     }
   }
 
-  if (isDone) {
+  async function handleVerifySubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    setInfo(null);
+    const cleanedCode = otpCode.replace(/\D/g, "");
+    if (cleanedCode.length !== 6) {
+      setError("Please enter the 6-digit verification code.");
+      return;
+    }
+
+    setIsPending(true);
+    try {
+      const res = await post<LoginResponse>("/api/auth/verify", {
+        email: email.trim(),
+        code: cleanedCode,
+      });
+      queryClient.clear();
+      setToken(res.token);
+      navigate("/dashboard", { replace: true });
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Could not verify code. Please try again.",
+      );
+    } finally {
+      setIsPending(false);
+    }
+  }
+
+  async function handleResendCode() {
+    setError(null);
+    setInfo(null);
+    setIsResending(true);
+    try {
+      await post<null>("/api/auth/resend-verification-mail", {
+        email: email.trim(),
+      });
+      setOtpCode("");
+      setCooldown(RESEND_COOLDOWN_SECONDS);
+      setInfo("A fresh 6-digit verification code has been sent to your email.");
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Could not resend verification code.",
+      );
+    } finally {
+      setIsResending(false);
+    }
+  }
+
+  if (step === "verify") {
     return (
       <section
         className="mx-auto w-full max-w-md py-4 sm:py-8"
-        aria-labelledby="registered-heading"
+        aria-labelledby="verify-heading"
       >
         <Card className="shadow-sm [--card-spacing:--spacing(6)]">
           <CardHeader className="gap-1.5">
-            <div className="mb-1 flex size-10 items-center justify-center rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
-              <CheckCircle2Icon className="size-5" aria-hidden="true" />
+            <div className="mb-1 flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <MailCheckIcon className="size-5" aria-hidden="true" />
             </div>
             <CardTitle>
-              <h1 id="registered-heading" className="text-2xl font-semibold">
-                Account ready
+              <h1 id="verify-heading" className="text-2xl font-semibold">
+                Confirm your email
               </h1>
             </CardTitle>
             <CardDescription>
-              If that address was available, your account has been created. You
-              can log in now.
+              Enter the 6-digit code we sent to{" "}
+              <span className="font-medium text-foreground">{email}</span> to
+              finish creating your account.
             </CardDescription>
           </CardHeader>
-          <CardContent>
-            <Button asChild size="lg" className="h-10 w-full">
-              <Link to="/login">Continue to log in</Link>
-            </Button>
+
+          <CardContent className="flex flex-col gap-4">
+            <form
+              onSubmit={handleVerifySubmit}
+              className="flex flex-col gap-4"
+              method="post"
+            >
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="otp-code">Verification code</Label>
+                <Input
+                  id="otp-code"
+                  name="code"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  placeholder="000000"
+                  required
+                  autoFocus
+                  aria-describedby="otp-hint"
+                  value={otpCode}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, "").slice(0, 6);
+                    setOtpCode(digits);
+                    if (error) setError(null);
+                  }}
+                  className="h-12 text-center font-mono text-2xl tracking-[0.4em]"
+                />
+                <span id="otp-hint" className="text-xs text-muted-foreground">
+                  The code expires in 15 minutes. Check spam if you don&apos;t
+                  see it right away.
+                </span>
+              </div>
+
+              {info && (
+                <Alert>
+                  <CheckCircle2Icon className="size-4" aria-hidden="true" />
+                  <AlertDescription>{info}</AlertDescription>
+                </Alert>
+              )}
+
+              {error && (
+                <Alert variant="destructive">
+                  <AlertCircleIcon className="size-4" aria-hidden="true" />
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              )}
+
+              <Button
+                type="submit"
+                size="lg"
+                disabled={isPending}
+                className="mt-1 h-10 w-full"
+              >
+                {isPending ? (
+                  <>
+                    <Loader2Icon
+                      className="size-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                    Verifying…
+                  </>
+                ) : (
+                  "Verify & continue"
+                )}
+              </Button>
+            </form>
+
+            <div className="flex items-center justify-between gap-2 pt-1 text-sm">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="px-2 text-muted-foreground"
+                onClick={() => {
+                  setStep("register");
+                  setError(null);
+                  setInfo(null);
+                }}
+              >
+                <ArrowLeftIcon className="size-4" aria-hidden="true" />
+                Change email
+              </Button>
+
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                disabled={isResending || cooldown > 0}
+                onClick={handleResendCode}
+                className="px-2"
+              >
+                {isResending
+                  ? "Sending…"
+                  : cooldown > 0
+                    ? `Resend code (${cooldown}s)`
+                    : "Resend code"}
+              </Button>
+            </div>
           </CardContent>
+
+          <CardFooter className="justify-center text-sm text-muted-foreground">
+            <span>
+              Already verified?{" "}
+              <Link
+                to="/login"
+                className="font-medium text-primary underline-offset-4 hover:underline"
+              >
+                Log in
+              </Link>
+              .
+            </span>
+          </CardFooter>
         </Card>
       </section>
     );
@@ -119,14 +309,14 @@ export function Register() {
             </h1>
           </CardTitle>
           <CardDescription>
-            Unlock custom slugs, expiration dates, click limits, and 30-day
-            analytics.
+            We&apos;ll send a 6-digit verification code to confirm your email
+            before activating your account.
           </CardDescription>
         </CardHeader>
 
         <CardContent className="flex flex-col gap-4">
           <form
-            onSubmit={handleSubmit}
+            onSubmit={handleRegisterSubmit}
             className="flex flex-col gap-4"
             method="post"
           >
@@ -211,10 +401,10 @@ export function Register() {
                     className="size-4 animate-spin"
                     aria-hidden="true"
                   />
-                  Creating account…
+                  Sending code…
                 </>
               ) : (
-                "Sign up"
+                "Continue"
               )}
             </Button>
           </form>

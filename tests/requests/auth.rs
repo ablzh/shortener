@@ -1,12 +1,12 @@
+use chrono::{Duration, Utc};
 use insta::{assert_debug_snapshot, with_settings};
 use loco_rs::testing::prelude::*;
+use sea_orm::{ActiveModelTrait, ActiveValue, IntoActiveModel};
 use serial_test::serial;
-use shortener::{app::App, models::users};
+use shortener::{app::App, models::users, views::auth::LoginResponse};
 
 use super::prepare_data;
 
-// TODO: see how to dedup / extract this to app-local test utils
-// not to framework, because that would require a runtime dep on insta
 macro_rules! configure_insta {
     ($($expr:expr),*) => {
         let mut settings = insta::Settings::clone_current();
@@ -18,7 +18,7 @@ macro_rules! configure_insta {
 
 #[tokio::test]
 #[serial]
-async fn can_register() {
+async fn can_register_and_sends_hashed_otp() {
     configure_insta!();
 
     request::<App, _, _>(|request, ctx| async move {
@@ -30,108 +30,260 @@ async fn can_register() {
         });
 
         let response = request.post("/api/auth/register").json(&payload).await;
-        assert_eq!(
-            response.status_code(),
-            200,
-            "Register request should succeed"
-        );
+        assert_eq!(response.status_code(), 200);
+
         let saved_user = users::Model::find_by_email(&ctx.db, email)
             .await
             .expect("registration should have persisted a user");
 
-        // Snapshot only the fields this test is about, never the whole
-        // `Model` — see the note in `tests/models/users.rs`. Anything the
-        // snapshot does not cover, assert directly:
-        assert!(
-            saved_user.email_verification_token.is_some(),
-            "registration should issue an email verification token"
-        );
-        assert!(
-            saved_user.email_verified_at.is_none(),
-            "a freshly registered user is not verified yet"
-        );
-        assert_debug_snapshot!((saved_user.email, saved_user.name));
+        let otp = prepare_data::extract_latest_otp(&ctx);
+        assert_eq!(otp.len(), 6);
+        assert!(otp.bytes().all(|b| b.is_ascii_digit()));
+
+        let stored_hash = saved_user
+            .email_verification_token
+            .as_deref()
+            .expect("registration should store hashed OTP");
+        assert_eq!(stored_hash.len(), 64);
+        assert_ne!(stored_hash, otp, "OTP must be stored hashed, never plain");
+        assert!(saved_user.email_verified_at.is_none());
 
         let deliveries = ctx.mailer.unwrap().deliveries();
-        assert_eq!(deliveries.count, 1, "Exactly one email should be sent");
-
-        // with_settings!({
-        //     filters => cleanup_email()
-        // }, {
-        //     assert_debug_snapshot!(ctx.mailer.unwrap().deliveries());
-        // });
+        assert_eq!(deliveries.count, 1);
+        assert!(deliveries.messages[0].contains("noreply@bot.ablzh.dev"));
     })
     .await;
 }
 
 #[tokio::test]
 #[serial]
-async fn can_login_with_verify_valid_password() {
-    can_login_with_verify("login_with_valid_password", "12341234").await;
-}
+async fn cannot_login_before_email_otp_verification() {
+    request::<App, _, _>(|request, _ctx| async move {
+        let email = "unverified@loco.com";
+        let password = "password123";
 
-#[tokio::test]
-#[serial]
-async fn can_login_with_verify_invalid_password() {
-    can_login_with_verify("login_with_invalid_password", "invalid-password").await;
-}
-
-async fn can_login_with_verify(test_name: &str, password: &str) {
-    configure_insta!();
-
-    request::<App, _, _>(|request, ctx| async move {
-        let email = "test@loco.com";
-        let register_payload = serde_json::json!({
-            "name": "loco",
-            "email": email,
-            "password": "12341234"
-        });
-
-        //Creating a new user
-        let register_response = request
+        let reg = request
             .post("/api/auth/register")
-            .json(&register_payload)
+            .json(&serde_json::json!({
+                "name": "unverified",
+                "email": email,
+                "password": password
+            }))
             .await;
+        assert_eq!(reg.status_code(), 200);
 
-        assert_eq!(
-            register_response.status_code(),
-            200,
-            "Register request should succeed"
-        );
-
-        let user = users::Model::find_by_email(&ctx.db, email).await.unwrap();
-        let email_verification_token = user
-            .email_verification_token
-            .expect("Email verification token should be generated");
-        request
-            .get(&format!("/api/auth/verify/{email_verification_token}"))
+        // Wrong password still returns 401 (no account status leak)
+        let wrong_pass = request
+            .post("/api/auth/login")
+            .json(&serde_json::json!({
+                "email": email,
+                "password": "wrong-password"
+            }))
             .await;
+        assert_eq!(wrong_pass.status_code(), 401);
 
-        //verify user request
-        let response = request
+        // Correct password on unverified account is blocked with 403 email_not_verified
+        let blocked = request
             .post("/api/auth/login")
             .json(&serde_json::json!({
                 "email": email,
                 "password": password
             }))
             .await;
+        assert_eq!(blocked.status_code(), 403);
+        let body: serde_json::Value = serde_json::from_str(&blocked.text()).unwrap();
+        assert_eq!(body["error"], "email_not_verified");
+    })
+    .await;
+}
 
-        // Make sure email_verified_at is set
-        let user = users::Model::find_by_email(&ctx.db, email)
-            .await
-            .expect("Failed to find user by email");
+#[tokio::test]
+#[serial]
+async fn can_verify_otp_and_login() {
+    request::<App, _, _>(|request, ctx| async move {
+        let email = "verify@loco.com";
+        let password = "password123";
 
-        assert!(
-            user.email_verified_at.is_some(),
-            "Expected the email to be verified, but it was not. User: {:?}",
-            user
+        let reg = request
+            .post("/api/auth/register")
+            .json(&serde_json::json!({
+                "name": "loco",
+                "email": email,
+                "password": password
+            }))
+            .await;
+        assert_eq!(reg.status_code(), 200);
+
+        let otp = prepare_data::extract_latest_otp(&ctx);
+        let verify_res = request
+            .post("/api/auth/verify")
+            .json(&serde_json::json!({
+                "email": "VERIFY@LOCO.COM",
+                "code": otp
+            }))
+            .await;
+        assert_eq!(verify_res.status_code(), 200);
+        let verified_login: LoginResponse = serde_json::from_str(&verify_res.text()).unwrap();
+        assert!(!verified_login.token.is_empty());
+        assert!(verified_login.is_verified);
+
+        let user = users::Model::find_by_email(&ctx.db, email).await.unwrap();
+        assert!(user.email_verified_at.is_some());
+        assert!(user.email_verification_token.is_none());
+
+        // Subsequent normal login succeeds
+        let login_res = request
+            .post("/api/auth/login")
+            .json(&serde_json::json!({
+                "email": email,
+                "password": password
+            }))
+            .await;
+        assert_eq!(login_res.status_code(), 200);
+
+        // Invalid password still returns 401
+        let bad_login = request
+            .post("/api/auth/login")
+            .json(&serde_json::json!({
+                "email": email,
+                "password": "invalid-password"
+            }))
+            .await;
+        assert_eq!(bad_login.status_code(), 401);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+async fn otp_enforces_max_attempts_and_expiry() {
+    request::<App, _, _>(|request, ctx| async move {
+        let email = "attempts@loco.com";
+        request
+            .post("/api/auth/register")
+            .json(&serde_json::json!({
+                "name": "loco",
+                "email": email,
+                "password": "password123"
+            }))
+            .await;
+
+        let real_otp = prepare_data::extract_latest_otp(&ctx);
+        let wrong_otp = if real_otp == "000000" {
+            "111111"
+        } else {
+            "000000"
+        };
+
+        // Non-6-digit code rejected immediately without burning attempts
+        let malformed = request
+            .post("/api/auth/verify")
+            .json(&serde_json::json!({ "email": email, "code": "123" }))
+            .await;
+        assert_eq!(malformed.status_code(), 400);
+
+        // 4 failed attempts return 400 invalid_code
+        for _ in 0..4 {
+            let res = request
+                .post("/api/auth/verify")
+                .json(&serde_json::json!({ "email": email, "code": wrong_otp }))
+                .await;
+            assert_eq!(res.status_code(), 400);
+            let body: serde_json::Value = serde_json::from_str(&res.text()).unwrap();
+            assert_eq!(body["error"], "invalid_code");
+        }
+
+        // 5th failed attempt locks out the code with 429 too_many_attempts
+        let fifth = request
+            .post("/api/auth/verify")
+            .json(&serde_json::json!({ "email": email, "code": wrong_otp }))
+            .await;
+        assert_eq!(fifth.status_code(), 429);
+        let fifth_body: serde_json::Value = serde_json::from_str(&fifth.text()).unwrap();
+        assert_eq!(fifth_body["error"], "too_many_attempts");
+
+        // Even the real OTP no longer works after lockout
+        let after_lockout = request
+            .post("/api/auth/verify")
+            .json(&serde_json::json!({ "email": email, "code": real_otp }))
+            .await;
+        assert_eq!(after_lockout.status_code(), 400);
+
+        // Test expiry: re-register unverified email, backdate sent_at past 15 min TTL
+        let rereg = request
+            .post("/api/auth/register")
+            .json(&serde_json::json!({
+                "name": "loco",
+                "email": email,
+                "password": "newpassword123"
+            }))
+            .await;
+        assert_eq!(rereg.status_code(), 200);
+        let fresh_otp = prepare_data::extract_latest_otp(&ctx);
+
+        let user = users::Model::find_by_email(&ctx.db, email).await.unwrap();
+        let mut active = user.into_active_model();
+        active.email_verification_sent_at =
+            ActiveValue::Set(Some((Utc::now() - Duration::minutes(16)).fixed_offset()));
+        active.update(&ctx.db).await.unwrap();
+
+        let expired = request
+            .post("/api/auth/verify")
+            .json(&serde_json::json!({ "email": email, "code": fresh_otp }))
+            .await;
+        assert_eq!(expired.status_code(), 400);
+        let expired_body: serde_json::Value = serde_json::from_str(&expired.text()).unwrap();
+        assert_eq!(expired_body["error"], "code_expired");
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+async fn reregistering_unverified_email_refreshes_credentials_and_otp() {
+    request::<App, _, _>(|request, ctx| async move {
+        let email = "retry@loco.com";
+        assert_eq!(
+            request
+                .post("/api/auth/register")
+                .json(&serde_json::json!({
+                    "name": "First",
+                    "email": email,
+                    "password": "first-password"
+                }))
+                .await
+                .status_code(),
+            200
         );
 
-        with_settings!({
-            filters => cleanup_user_model()
-        }, {
-            assert_debug_snapshot!(test_name, (response.status_code(), response.text()));
-        });
+        assert_eq!(
+            request
+                .post("/api/auth/register")
+                .json(&serde_json::json!({
+                    "name": "Second",
+                    "email": email,
+                    "password": "second-password"
+                }))
+                .await
+                .status_code(),
+            200
+        );
+
+        let otp = prepare_data::extract_latest_otp(&ctx);
+        let verify = request
+            .post("/api/auth/verify")
+            .json(&serde_json::json!({ "email": email, "code": otp }))
+            .await;
+        assert_eq!(verify.status_code(), 200);
+
+        let login = request
+            .post("/api/auth/login")
+            .json(&serde_json::json!({
+                "email": email,
+                "password": "second-password"
+            }))
+            .await;
+        assert_eq!(login.status_code(), 200);
     })
     .await;
 }
@@ -139,83 +291,24 @@ async fn can_login_with_verify(test_name: &str, password: &str) {
 #[tokio::test]
 #[serial]
 async fn login_with_un_existing_email() {
-    configure_insta!();
-
     request::<App, _, _>(|request, _ctx| async move {
-
         let login_response = request
             .post("/api/auth/login")
             .json(&serde_json::json!({
                 "email": "un_existing@loco.rs",
-                "password":  "1234"
-            }))
-            .await;
-
-        assert_eq!(login_response.status_code(), 401, "Login request should return 401");
-        login_response.assert_json(&serde_json::json!({"error": "unauthorized", "description": "You do not have permission to access this resource"}));
-    })
-    .await;
-}
-
-#[tokio::test]
-#[serial]
-async fn can_login_without_verify() {
-    configure_insta!();
-
-    request::<App, _, _>(|request, _ctx| async move {
-        let email = "test@loco.com";
-        let password = "12341234";
-        let register_payload = serde_json::json!({
-            "name": "loco",
-            "email": email,
-            "password": password
-        });
-
-        //Creating a new user
-        let register_response = request
-            .post("/api/auth/register")
-            .json(&register_payload)
-            .await;
-
-        assert_eq!(
-            register_response.status_code(),
-            200,
-            "Register request should succeed"
-        );
-
-        //verify user request
-        let login_response = request
-            .post("/api/auth/login")
-            .json(&serde_json::json!({
-                "email": email,
-                "password": password
+                "password":  "123456"
             }))
             .await;
 
         assert_eq!(
             login_response.status_code(),
-            200,
-            "Login request should succeed"
+            401,
+            "Login request should return 401"
         );
-
-        with_settings!({
-            filters => cleanup_user_model()
-        }, {
-            assert_debug_snapshot!(login_response.text());
-        });
-    })
-    .await;
-}
-
-#[tokio::test]
-#[serial]
-async fn invalid_verification_token() {
-    configure_insta!();
-
-    request::<App, _, _>(|request, _ctx| async move {
-        let response = request.get("/api/auth/verify/invalid-token").await;
-
-        assert_eq!(response.status_code(), 401, "Verify request should reject");
+        login_response.assert_json(&serde_json::json!({
+            "error": "unauthorized",
+            "description": "You do not have permission to access this resource"
+        }));
     })
     .await;
 }
@@ -223,8 +316,6 @@ async fn invalid_verification_token() {
 #[tokio::test]
 #[serial]
 async fn can_reset_password() {
-    configure_insta!();
-
     request::<App, _, _>(|request, ctx| async move {
         let login_data = prepare_data::init_user_login(&request, &ctx).await;
 
@@ -232,46 +323,62 @@ async fn can_reset_password() {
             "email": login_data.user.email,
         });
         let forget_response = request.post("/api/auth/forgot").json(&forgot_payload).await;
-        assert_eq!(
-            forget_response.status_code(),
-            200,
-            "Forget request should succeed"
-        );
+        assert_eq!(forget_response.status_code(), 200);
 
         let user = users::Model::find_by_email(&ctx.db, &login_data.user.email)
             .await
             .expect("Failed to find user by email");
+        let reset_token = user.reset_token.clone().expect("reset token should be set");
+        assert!(user.reset_sent_at.is_some());
 
+        let deliveries = ctx.mailer.as_ref().unwrap().deliveries();
+        assert_eq!(deliveries.count, 2);
+        let decoded_body = deliveries.messages[1]
+            .replace("=\r\n", "")
+            .replace("=\n", "")
+            .replace("=3D", "=");
         assert!(
-            user.reset_token.is_some(),
-            "Expected reset_token to be set, but it was None. User: {user:?}"
-        );
-        assert!(
-            user.reset_sent_at.is_some(),
-            "Expected reset_sent_at to be set, but it was None. User: {user:?}"
+            decoded_body.contains(&format!(
+                "http://localhost:5150/reset-password?token={reset_token}"
+            )),
+            "reset email should contain frontend reset-password URL without duplicate port"
         );
 
-        let new_password = "new-password";
-        let reset_payload = serde_json::json!({
-            "token": user.reset_token,
-            "password": new_password,
-        });
+        // Short password rejected
+        let weak_reset = request
+            .post("/api/auth/reset")
+            .json(&serde_json::json!({
+                "token": reset_token,
+                "password": "123",
+            }))
+            .await;
+        assert_eq!(weak_reset.status_code(), 400);
 
-        let reset_response = request.post("/api/auth/reset").json(&reset_payload).await;
-        assert_eq!(
-            reset_response.status_code(),
-            200,
-            "Reset password request should succeed"
-        );
+        let new_password = "new-password-123";
+        let reset_response = request
+            .post("/api/auth/reset")
+            .json(&serde_json::json!({
+                "token": reset_token,
+                "password": new_password,
+            }))
+            .await;
+        assert_eq!(reset_response.status_code(), 200);
 
         let user = users::Model::find_by_email(&ctx.db, &user.email)
             .await
             .unwrap();
-
         assert!(user.reset_token.is_none());
         assert!(user.reset_sent_at.is_none());
 
-        assert_debug_snapshot!(reset_response.text());
+        // Reusing an already consumed reset token returns 400
+        let replay = request
+            .post("/api/auth/reset")
+            .json(&serde_json::json!({
+                "token": reset_token,
+                "password": "another-password-123",
+            }))
+            .await;
+        assert_eq!(replay.status_code(), 400);
 
         let login_response = request
             .post("/api/auth/login")
@@ -280,20 +387,7 @@ async fn can_reset_password() {
                 "password": new_password
             }))
             .await;
-
-        assert_eq!(
-            login_response.status_code(),
-            200,
-            "Login request should succeed"
-        );
-
-        let deliveries = ctx.mailer.unwrap().deliveries();
-        assert_eq!(deliveries.count, 2, "Exactly one email should be sent");
-        // with_settings!({
-        //     filters => cleanup_email()
-        // }, {
-        //     assert_debug_snapshot!(deliveries.messages);
-        // });
+        assert_eq!(login_response.status_code(), 200);
     })
     .await;
 }
@@ -312,11 +406,7 @@ async fn can_get_current_user() {
             .add_header(auth_key, auth_value)
             .await;
 
-        assert_eq!(
-            response.status_code(),
-            200,
-            "Current request should succeed"
-        );
+        assert_eq!(response.status_code(), 200);
 
         with_settings!({
             filters => cleanup_user_model()
@@ -338,25 +428,10 @@ async fn can_auth_with_magic_link() {
             "email": "user1@example.com",
         });
         let response = request.post("/api/auth/magic-link").json(&payload).await;
-        assert_eq!(
-            response.status_code(),
-            200,
-            "Magic link request should succeed"
-        );
+        assert_eq!(response.status_code(), 200);
 
         let deliveries = ctx.mailer.unwrap().deliveries();
-        assert_eq!(deliveries.count, 1, "Exactly one email should be sent");
-
-        // let redact_token = format!("[a-zA-Z0-9]{{{}}}", users::MAGIC_LINK_LENGTH);
-        // with_settings!({
-        //      filters => {
-        //          let mut combined_filters = cleanup_email().clone();
-        //         combined_filters.extend(vec![(r"(\\r\\n|=\\r\\n)", ""), (redact_token.as_str(), "[REDACT_TOKEN]") ]);
-        //         combined_filters
-        //     }
-        // }, {
-        //     assert_debug_snapshot!(deliveries.messages);
-        // });
+        assert_eq!(deliveries.count, 1);
 
         let user = users::Model::find_by_email(&ctx.db, "user1@example.com")
             .await
@@ -368,11 +443,7 @@ async fn can_auth_with_magic_link() {
         let magic_link_response = request
             .get(&format!("/api/auth/magic-link/{magic_link_token}"))
             .await;
-        assert_eq!(
-            magic_link_response.status_code(),
-            200,
-            "Magic link authentication should succeed"
-        );
+        assert_eq!(magic_link_response.status_code(), 200);
 
         with_settings!({
             filters => cleanup_user_model()
@@ -386,18 +457,13 @@ async fn can_auth_with_magic_link() {
 #[tokio::test]
 #[serial]
 async fn can_reject_invalid_email() {
-    configure_insta!();
     request::<App, _, _>(|request, _ctx| async move {
         let invalid_email = "user1@temp-mail.com";
         let payload = serde_json::json!({
             "email": invalid_email,
         });
         let response = request.post("/api/auth/magic-link").json(&payload).await;
-        assert_eq!(
-            response.status_code(),
-            400,
-            "Expected request with invalid email '{invalid_email}' to be blocked, but it was allowed."
-        );
+        assert_eq!(response.status_code(), 400);
     })
     .await;
 }
@@ -405,114 +471,68 @@ async fn can_reject_invalid_email() {
 #[tokio::test]
 #[serial]
 async fn can_reject_invalid_magic_link_token() {
-    configure_insta!();
     request::<App, _, _>(|request, ctx| async move {
         seed::<App>(&ctx).await.unwrap();
 
         let magic_link_response = request.get("/api/auth/magic-link/invalid-token").await;
-        assert_eq!(
-            magic_link_response.status_code(),
-            401,
-            "Magic link authentication should be rejected"
-        );
+        assert_eq!(magic_link_response.status_code(), 401);
     })
     .await;
 }
 
 #[tokio::test]
 #[serial]
-async fn can_resend_verification_email() {
-    configure_insta!();
-
+async fn resend_verification_enforces_cooldown_and_skips_verified() {
     request::<App, _, _>(|request, ctx| async move {
-        let email = "test@loco.com";
-        let payload = serde_json::json!({
-            "name": "loco",
-            "email": email,
-            "password": "12341234"
-        });
-
-        let response = request.post("/api/auth/register").json(&payload).await;
-        assert_eq!(
-            response.status_code(),
-            200,
-            "Register request should succeed"
-        );
-
-        let resend_payload = serde_json::json!({ "email": email });
-
-        let resend_response = request
-            .post("/api/auth/resend-verification-mail")
-            .json(&resend_payload)
+        let email = "resend@loco.com";
+        let reg = request
+            .post("/api/auth/register")
+            .json(&serde_json::json!({
+                "name": "loco",
+                "email": email,
+                "password": "password123"
+            }))
             .await;
+        assert_eq!(reg.status_code(), 200);
 
-        assert_eq!(
-            resend_response.status_code(),
-            200,
-            "Resend verification email should succeed"
-        );
+        // Immediate resend is blocked by 60s cooldown
+        let too_soon = request
+            .post("/api/auth/resend-verification-mail")
+            .json(&serde_json::json!({ "email": email }))
+            .await;
+        assert_eq!(too_soon.status_code(), 429);
+        let body: serde_json::Value = serde_json::from_str(&too_soon.text()).unwrap();
+        assert_eq!(body["error"], "resend_cooldown");
 
-        let deliveries = ctx.mailer.unwrap().deliveries();
-
-        assert_eq!(
-            deliveries.count, 2,
-            "Two emails should have been sent: welcome and re-verification"
-        );
-
-        let user = users::Model::find_by_email(&ctx.db, email)
-            .await
-            .expect("User should exist");
-
-        // Narrowed on purpose — see the note in `tests/models/users.rs`.
-        assert!(
-            user.email_verification_token.is_some(),
-            "resending should leave a verification token on the user"
-        );
-        assert_debug_snapshot!("resend_verification_user", (user.email, user.name));
-    })
-    .await;
-}
-
-#[tokio::test]
-#[serial]
-async fn cannot_resend_email_if_already_verified() {
-    configure_insta!();
-
-    request::<App, _, _>(|request, ctx| async move {
-        let email = "verified@loco.com";
-        let payload = serde_json::json!({
-            "name": "verified",
-            "email": email,
-            "password": "12341234"
-        });
-
-        request.post("/api/auth/register").json(&payload).await;
-
-        // Verify user
+        // After cooldown elapses, resend sends a new OTP
         let user = users::Model::find_by_email(&ctx.db, email).await.unwrap();
-        if let Some(token) = user.email_verification_token.clone() {
-            request.get(&format!("/api/auth/verify/{token}")).await;
-        }
+        let mut active = user.into_active_model();
+        active.email_verification_sent_at =
+            ActiveValue::Set(Some((Utc::now() - Duration::seconds(65)).fixed_offset()));
+        active.update(&ctx.db).await.unwrap();
 
-        // Try resending verification email
-        let resend_payload = serde_json::json!({ "email": email });
-
-        let resend_response = request
+        let resend_ok = request
             .post("/api/auth/resend-verification-mail")
-            .json(&resend_payload)
+            .json(&serde_json::json!({ "email": email }))
             .await;
+        assert_eq!(resend_ok.status_code(), 200);
+        assert_eq!(ctx.mailer.as_ref().unwrap().deliveries().count, 2);
 
-        assert_eq!(
-            resend_response.status_code(),
-            200,
-            "Should return 200 even if already verified"
-        );
+        // Verify with the newly sent OTP
+        let new_otp = prepare_data::extract_latest_otp(&ctx);
+        let verify = request
+            .post("/api/auth/verify")
+            .json(&serde_json::json!({ "email": email, "code": new_otp }))
+            .await;
+        assert_eq!(verify.status_code(), 200);
 
-        let deliveries = ctx.mailer.unwrap().deliveries();
-        assert_eq!(
-            deliveries.count, 1,
-            "Only the original welcome email should be sent"
-        );
+        // Resend on already verified user returns 200 without sending another email
+        let after_verified = request
+            .post("/api/auth/resend-verification-mail")
+            .json(&serde_json::json!({ "email": email }))
+            .await;
+        assert_eq!(after_verified.status_code(), 200);
+        assert_eq!(ctx.mailer.as_ref().unwrap().deliveries().count, 2);
     })
     .await;
 }
