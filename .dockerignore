@@ -1,0 +1,10 @@
+target
+Dockerfile
+.dockerignore
+.git
+.gitignore
+frontend/node_modules
+frontend/dist
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
