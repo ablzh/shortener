@@ -1,4 +1,5 @@
 import { Navigate, Outlet } from "react-router";
+import { RealtimeProvider } from "@/realtime/RealtimeContext";
 import { useIsAuthenticated } from "./token";
 
 export function RequireAuth() {
@@ -8,5 +9,9 @@ export function RequireAuth() {
     return <Navigate to="/login" replace />;
   }
 
-  return <Outlet />;
+  return (
+    <RealtimeProvider>
+      <Outlet />
+    </RealtimeProvider>
+  );
 }

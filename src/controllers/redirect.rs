@@ -6,7 +6,13 @@ use chrono::Utc;
 use loco_rs::{controller::middleware::remote_ip::RemoteIP, prelude::*};
 use qrcode::{render::svg, QrCode};
 
-use crate::{data::settings::AppSettings, models::links, workers::click_tracker};
+use crate::{
+    data::settings::AppSettings,
+    dtos::links::LinkResponse,
+    models::links::{self, LinkStatus},
+    realtime::{RealtimeBus, RealtimeEvent},
+    workers::click_tracker,
+};
 
 /// Redirect a short slug to its destination URL (`302 Found`), or `404` / `410 Gone`.
 ///
@@ -23,6 +29,21 @@ pub async fn redirect_slug(
     let now = Utc::now();
 
     if !link.is_available(now) {
+        if link.status(now) == LinkStatus::Expired {
+            if let Some(user_id) = link.user_id {
+                if let Ok(settings) = AppSettings::from_context(&ctx) {
+                    RealtimeBus::publish_from_context(
+                        &ctx,
+                        user_id,
+                        RealtimeEvent::LinkUpdated(LinkResponse::from_model(
+                            &link,
+                            &settings.base_url,
+                            now,
+                        )),
+                    );
+                }
+            }
+        }
         return format::render()
             .status(StatusCode::GONE)
             .header(header::CACHE_CONTROL, "no-store")

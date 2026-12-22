@@ -9,6 +9,7 @@ use url::Url;
 use crate::{
     data::settings::AppSettings,
     models::clicks::{self, NewClick},
+    realtime::{LinkClickedEvent, RealtimeBus, RealtimeEvent},
 };
 
 const MAX_USER_AGENT_CHARS: usize = 512;
@@ -97,7 +98,7 @@ impl BackgroundWorker<WorkerArgs> for Worker {
         let browser = parse_browser(user_agent.as_deref()).to_string();
         let referer = normalize_referer(args.referer.as_deref());
 
-        clicks::Model::record_click(
+        let updated_link = clicks::Model::record_click(
             &self.ctx.db,
             NewClick {
                 link_id: args.link_id,
@@ -110,6 +111,21 @@ impl BackgroundWorker<WorkerArgs> for Worker {
             },
         )
         .await?;
+
+        if let Some(link) = updated_link {
+            if let Some(user_id) = link.user_id {
+                let status = link.status(Utc::now());
+                RealtimeBus::publish_from_context(
+                    &self.ctx,
+                    user_id,
+                    RealtimeEvent::LinkClicked(LinkClickedEvent {
+                        link_id: link.id,
+                        clicks: link.clicks_count,
+                        status,
+                    }),
+                );
+            }
+        }
 
         Ok(())
     }

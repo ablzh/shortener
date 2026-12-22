@@ -17,6 +17,7 @@ use crate::{
         links::{self, CreateLinkInput, LinkStatus, UpdateLinkInput},
         users,
     },
+    realtime::{LinkDeletedEvent, RealtimeBus, RealtimeEvent},
 };
 
 const DEFAULT_PAGE: u64 = 1;
@@ -93,13 +94,16 @@ pub async fn create(
         links::Model::create_guest(&ctx.db, &params.original_url, &settings.base_url).await?
     };
 
-    format::render()
-        .status(StatusCode::CREATED)
-        .json(LinkResponse::from_model(
-            &link,
-            &settings.base_url,
-            Utc::now(),
-        ))
+    let response = LinkResponse::from_model(&link, &settings.base_url, Utc::now());
+    if let Some(owner_id) = link.user_id {
+        RealtimeBus::publish_from_context(
+            &ctx,
+            owner_id,
+            RealtimeEvent::LinkCreated(response.clone()),
+        );
+    }
+
+    format::render().status(StatusCode::CREATED).json(response)
 }
 
 /// List paginated links owned by the authenticated user.
@@ -191,11 +195,14 @@ pub async fn update(
         )
         .await?;
 
-    format::json(LinkResponse::from_model(
-        &updated,
-        &settings.base_url,
-        Utc::now(),
-    ))
+    let response = LinkResponse::from_model(&updated, &settings.base_url, Utc::now());
+    RealtimeBus::publish_from_context(
+        &ctx,
+        auth.user.id,
+        RealtimeEvent::LinkUpdated(response.clone()),
+    );
+
+    format::json(response)
 }
 
 /// Delete an owned link and cascade-delete its click records.
@@ -209,6 +216,11 @@ pub async fn remove(
     State(ctx): State<AppContext>,
 ) -> Result<Response> {
     links::Model::delete_owned(&ctx.db, id, auth.user.id).await?;
+    RealtimeBus::publish_from_context(
+        &ctx,
+        auth.user.id,
+        RealtimeEvent::LinkDeleted(LinkDeletedEvent { link_id: id }),
+    );
     format::render().status(StatusCode::NO_CONTENT).empty()
 }
 

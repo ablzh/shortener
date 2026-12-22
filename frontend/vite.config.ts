@@ -25,6 +25,16 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       proxy: {
+        '/api/realtime': {
+          target: `http://localhost:${backendPort}`,
+          timeout: 0,
+          proxyTimeout: 0,
+          configure: (proxy) => {
+            proxy.on('proxyRes', (proxyRes) => {
+              proxyRes.headers['x-accel-buffering'] = 'no'
+            })
+          },
+        },
         '/api': `http://localhost:${backendPort}`,
         '/s': `http://localhost:${backendPort}`,
         '/qr': `http://localhost:${backendPort}`,

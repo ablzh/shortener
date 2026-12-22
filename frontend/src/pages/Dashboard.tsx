@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { cn } from "cn";
 import {
   AlertCircleIcon,
   BarChart3Icon,
@@ -33,6 +34,9 @@ import {
 import type { LinkResponse } from "@/bindings/LinkResponse";
 import type { LinkStatus } from "@/bindings/LinkStatus";
 import { LinkStatusBadge } from "@/components/LinkStatusBadge";
+import { RealtimeStatusBadge } from "@/components/RealtimeStatusBadge";
+import { useRealtime } from "@/realtime/RealtimeContext";
+import { useExpirationTimer } from "@/realtime/useExpirationTimer";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -103,6 +107,7 @@ function formatStatus(status: LinkStatus): string {
 
 export function Dashboard() {
   const queryClient = useQueryClient();
+  const { status: realtimeStatus, highlightedIds, subscribe } = useRealtime();
 
   // Create form state
   const [originalUrl, setOriginalUrl] = useState("");
@@ -302,6 +307,58 @@ export function Dashboard() {
 
   const pageData = linksQuery.data;
 
+  const handleExpirationRefetch = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ["links"] });
+    void queryClient.invalidateQueries({ queryKey: ["link-analytics"] });
+  }, [queryClient]);
+
+  useExpirationTimer(pageData?.items ?? [], handleExpirationRefetch);
+
+  // Keep open modals synchronized with real-time events from other tabs or click bursts.
+  useEffect(() => {
+    return subscribe((msg) => {
+      if (msg.type === "link.updated") {
+        setQrLink((prev) =>
+          prev && prev.id === msg.payload.id ? msg.payload : prev,
+        );
+      } else if (msg.type === "link.clicked") {
+        setQrLink((prev) =>
+          prev && prev.id === msg.payload.link_id
+            ? {
+                ...prev,
+                clicks_count: msg.payload.clicks,
+                status: msg.payload.status,
+              }
+            : prev,
+        );
+      } else if (msg.type === "link.deleted") {
+        setQrLink((prev) =>
+          prev && prev.id === msg.payload.link_id ? null : prev,
+        );
+        setEditingLink((prev) =>
+          prev && prev.id === msg.payload.link_id ? null : prev,
+        );
+        setDeletingLink((prev) =>
+          prev && prev.id === msg.payload.link_id ? null : prev,
+        );
+      }
+    });
+  }, [subscribe]);
+
+  // Also sync open QR modal if a link's status changed via expiry timer refetch.
+  useEffect(() => {
+    if (!qrLink || !pageData) return;
+    const latest = pageData.items.find((item) => item.id === qrLink.id);
+    if (
+      latest &&
+      (latest.status !== qrLink.status ||
+        latest.updated_at !== qrLink.updated_at ||
+        latest.clicks_count !== qrLink.clicks_count)
+    ) {
+      setQrLink(latest);
+    }
+  }, [pageData, qrLink]);
+
   return (
     <div className="flex flex-col gap-6">
       {/* Create Short Link Card */}
@@ -492,7 +549,7 @@ export function Dashboard() {
         aria-labelledby="links-heading"
       >
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <CardTitle>
               <h2 id="links-heading" className="text-lg font-semibold">
                 Your Links
@@ -503,6 +560,7 @@ export function Dashboard() {
                 {pageData.total_items}
               </Badge>
             )}
+            <RealtimeStatusBadge status={realtimeStatus} />
           </div>
 
           <search className="w-full sm:w-auto">
@@ -619,8 +677,16 @@ export function Dashboard() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {pageData.items.map((link) => (
-                      <TableRow key={link.id}>
+                    {pageData.items.map((link) => {
+                      const isHighlighted = highlightedIds.has(link.id);
+                      return (
+                      <TableRow
+                        key={link.id}
+                        className={cn(
+                          "transition-colors duration-700",
+                          isHighlighted && "bg-blue-500/8 dark:bg-blue-400/12",
+                        )}
+                      >
                         <TableCell className="pl-3 font-medium">
                           <div className="flex max-w-[145px] flex-col gap-0.5 xl:max-w-[180px]">
                             <a
@@ -653,7 +719,12 @@ export function Dashboard() {
                         <TableCell>
                           <LinkStatusBadge status={link.status} />
                         </TableCell>
-                        <TableCell className="font-mono text-sm tabular-nums">
+                        <TableCell
+                          className={cn(
+                            "font-mono text-sm tabular-nums transition-colors duration-500",
+                            isHighlighted && "font-semibold text-primary",
+                          )}
+                        >
                           {link.clicks_count}
                           {link.max_clicks !== null ? (
                             <span className="text-muted-foreground">
@@ -776,17 +847,24 @@ export function Dashboard() {
                           </div>
                         </TableCell>
                       </TableRow>
-                    ))}
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </div>
 
               {/* Mobile & Tablet Stacked Cards */}
               <ul className="grid gap-3 lg:hidden" aria-label="Your short links">
-                {pageData.items.map((link) => (
+                {pageData.items.map((link) => {
+                  const isHighlighted = highlightedIds.has(link.id);
+                  return (
                   <li
                     key={link.id}
-                    className="flex flex-col gap-3 rounded-xl border bg-card p-3.5 shadow-xs"
+                    className={cn(
+                      "flex flex-col gap-3 rounded-xl border bg-card p-3.5 shadow-xs transition-colors duration-700",
+                      isHighlighted &&
+                        "border-blue-500/40 bg-blue-500/6 dark:border-blue-400/40 dark:bg-blue-400/10",
+                    )}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
@@ -825,7 +903,12 @@ export function Dashboard() {
 
                     <div className="flex items-center justify-between text-xs text-muted-foreground">
                       <span>Clicks</span>
-                      <span className="font-mono font-medium text-foreground tabular-nums">
+                      <span
+                        className={cn(
+                          "font-mono font-medium text-foreground tabular-nums transition-colors duration-500",
+                          isHighlighted && "font-semibold text-primary",
+                        )}
+                      >
                         {link.clicks_count}
                         {link.max_clicks !== null ? ` / ${link.max_clicks}` : ""}
                       </span>
@@ -933,7 +1016,8 @@ export function Dashboard() {
                       </Button>
                     </div>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
 
               {/* Pagination */}

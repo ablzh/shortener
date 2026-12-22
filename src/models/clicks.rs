@@ -62,12 +62,15 @@ impl ActiveModelBehavior for ActiveModel {
 }
 
 impl Model {
-    /// Atomically persist a click row and increment `links.clicks_count` in one transaction.
-    /// Silently skips if the link was deleted before the background worker executed.
+    /// Atomically persist a click row and increment `links.clicks_count` in one transaction,
+    /// returning the updated link row (or `None` if the link was deleted before the worker ran).
     ///
     /// # Errors
     /// Returns a database error if the transaction fails.
-    pub async fn record_click(db: &DatabaseConnection, input: NewClick) -> ModelResult<()> {
+    pub async fn record_click(
+        db: &DatabaseConnection,
+        input: NewClick,
+    ) -> ModelResult<Option<links::Model>> {
         let txn = db.begin().await?;
 
         if links::Entity::find_by_id(input.link_id)
@@ -76,7 +79,7 @@ impl Model {
             .is_none()
         {
             txn.commit().await?;
-            return Ok(());
+            return Ok(None);
         }
 
         let now = Utc::now().fixed_offset();
@@ -104,8 +107,10 @@ impl Model {
             .exec(&txn)
             .await?;
 
+        let updated_link = links::Entity::find_by_id(input.link_id).one(&txn).await?;
+
         txn.commit().await?;
-        Ok(())
+        Ok(updated_link)
     }
 
     /// Compute last-30-days analytics (dense UTC daily series + top breakdowns) for `link_id`.

@@ -17,8 +17,12 @@ loco-rs = { workspace = true , features = ["auth", "cli", "with-db", "cache_inme
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1" }
 tokio = { version = "1.45", default-features = false, features = [
+  "macros",
   "rt-multi-thread",
+  "sync",
+  "time",
 ] }
+async-stream = { version = "0.3" }
 async-trait = { version = "0.1" }
 axum = { version = "0.8" }
 tracing = { version = "0.1" }

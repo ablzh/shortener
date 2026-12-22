@@ -46,6 +46,12 @@ impl Hooks for App {
         create_app::<Self, Migrator>(mode, environment, config).await
     }
 
+    async fn after_context(ctx: AppContext) -> Result<AppContext> {
+        ctx.shared_store
+            .insert(crate::realtime::RealtimeBus::default());
+        Ok(ctx)
+    }
+
     async fn initializers(_ctx: &AppContext) -> Result<Vec<Box<dyn Initializer>>> {
         Ok(vec![])
     }
@@ -54,6 +60,7 @@ impl Hooks for App {
         AppRoutes::with_default_routes() // controller routes below
             .add_route(controllers::redirect::routes())
             .add_route(controllers::links::routes())
+            .add_route(controllers::realtime::routes())
             .add_route(controllers::auth::routes())
     }
     async fn connect_workers(ctx: &AppContext, queue: &Queue) -> Result<()> {
@@ -62,6 +69,12 @@ impl Hooks for App {
             .await?;
         queue.register(DownloadWorker::build(ctx)).await?;
         Ok(())
+    }
+
+    async fn on_shutdown(ctx: &AppContext) {
+        if let Some(bus) = crate::realtime::RealtimeBus::from_context(ctx) {
+            bus.shutdown();
+        }
     }
 
     #[allow(unused_variables)]

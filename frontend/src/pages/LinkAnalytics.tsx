@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ActivityIcon,
   ArrowLeftIcon,
@@ -20,6 +20,9 @@ import { ApiClientError } from "@/api/client";
 import { getLinkAnalytics } from "@/api/links";
 import type { BreakdownItem } from "@/bindings/BreakdownItem";
 import { LinkStatusBadge } from "@/components/LinkStatusBadge";
+import { RealtimeStatusBadge } from "@/components/RealtimeStatusBadge";
+import { useRealtime } from "@/realtime/RealtimeContext";
+import { useExpirationTimer } from "@/realtime/useExpirationTimer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -87,15 +90,26 @@ function BreakdownCard({
 
 export function LinkAnalytics() {
   const { id } = useParams();
+  const queryClient = useQueryClient();
   const numericId = Number(id);
   const validId = Number.isInteger(numericId) && numericId > 0;
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const { status: realtimeStatus, highlightedIds } = useRealtime();
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["link-analytics", numericId],
     queryFn: () => getLinkAnalytics(numericId),
     enabled: validId,
   });
+
+  const handleExpirationRefetch = useCallback(() => {
+    void queryClient.invalidateQueries({
+      queryKey: ["link-analytics", numericId],
+    });
+    void queryClient.invalidateQueries({ queryKey: ["links"] });
+  }, [numericId, queryClient]);
+
+  useExpirationTimer(data ? [data.link] : [], handleExpirationRefetch);
 
   if (!validId) {
     return (
@@ -182,6 +196,7 @@ export function LinkAnalytics() {
   const lastDate = data.daily_clicks[data.daily_clicks.length - 1]?.date ?? "";
   const inspectedPoint =
     data.daily_clicks.find((point) => point.date === selectedDate) ?? null;
+  const isHighlighted = highlightedIds.has(data.link.id);
 
   return (
     <div className="flex flex-col gap-6">
@@ -201,6 +216,7 @@ export function LinkAnalytics() {
               {data.link.title || `/s/${data.link.slug}`}
             </h1>
             <LinkStatusBadge status={data.link.status} />
+            <RealtimeStatusBadge status={realtimeStatus} />
           </div>
 
           <a
@@ -247,7 +263,12 @@ export function LinkAnalytics() {
         className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
         aria-label="Summary metrics"
       >
-        <Card className="shadow-sm [--card-spacing:--spacing(5)]">
+        <Card
+          className={cn(
+            "shadow-sm transition-colors duration-700 [--card-spacing:--spacing(5)]",
+            isHighlighted && "ring-blue-500/40 dark:ring-blue-400/40",
+          )}
+        >
           <CardHeader className="pb-1">
             <CardDescription className="text-xs font-medium">
               Clicks (Last 30 Days)
@@ -260,7 +281,12 @@ export function LinkAnalytics() {
             </CardAction>
           </CardHeader>
           <CardContent>
-            <div className="font-mono text-3xl font-bold tracking-tight tabular-nums">
+            <div
+              className={cn(
+                "font-mono text-3xl font-bold tracking-tight tabular-nums transition-colors duration-500",
+                isHighlighted && "text-primary",
+              )}
+            >
               {data.total_clicks}
             </div>
           </CardContent>
@@ -285,7 +311,12 @@ export function LinkAnalytics() {
           </CardContent>
         </Card>
 
-        <Card className="shadow-sm [--card-spacing:--spacing(5)]">
+        <Card
+          className={cn(
+            "shadow-sm transition-colors duration-700 [--card-spacing:--spacing(5)]",
+            isHighlighted && "ring-blue-500/40 dark:ring-blue-400/40",
+          )}
+        >
           <CardHeader className="pb-1">
             <CardDescription className="text-xs font-medium">
               Total Lifetime Clicks
@@ -298,7 +329,12 @@ export function LinkAnalytics() {
             </CardAction>
           </CardHeader>
           <CardContent>
-            <div className="font-mono text-3xl font-bold tracking-tight tabular-nums">
+            <div
+              className={cn(
+                "font-mono text-3xl font-bold tracking-tight tabular-nums transition-colors duration-500",
+                isHighlighted && "text-primary",
+              )}
+            >
               {data.link.clicks_count}
               {data.link.max_clicks !== null ? (
                 <span className="text-base font-normal text-muted-foreground">
