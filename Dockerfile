@@ -74,4 +74,4 @@ ENV LOCO_ENV=production
 EXPOSE 5150
 
 ENTRYPOINT ["/usr/app/shortener-cli"]
-CMD ["start"]
+CMD ["start", "--scheduler"]

@@ -6,7 +6,7 @@ use serial_test::serial;
 use shortener::{
     app::App,
     dtos::links::{LinkAnalyticsResponse, LinkResponse},
-    models::_entities::clicks,
+    models::_entities::{clicks, link_visitors, links},
 };
 
 use super::prepare_data;
@@ -97,17 +97,22 @@ async fn redirect_302_tracks_clicks_and_analytics_with_salted_ip_hash() {
             .await;
         assert_eq!(r3.status_code(), 302);
 
-        // Verify raw IPs are never stored in clicks table
+        // The three breakdowns are independent of the visitor table.
         let stored_clicks = clicks::Entity::find()
             .filter(clicks::Column::LinkId.eq(link.id))
             .all(&ctx.db)
             .await
             .unwrap();
-        assert_eq!(stored_clicks.len(), 3);
-        for row in &stored_clicks {
-            assert_eq!(row.ip_hash.len(), 64);
-            assert!(!row.ip_hash.contains("203.0.113.10"));
-            assert!(!row.ip_hash.contains("198.51.100.42"));
+        assert_eq!(stored_clicks.len(), 6);
+        assert!(stored_clicks
+            .iter()
+            .all(|row| !row.label.contains("item") && !row.label.contains("Mozilla")));
+        let visitors = link_visitors::Entity::find().all(&ctx.db).await.unwrap();
+        assert_eq!(visitors.len(), 2);
+        for visitor in visitors {
+            assert_eq!(visitor.link_id, link.id);
+            assert_eq!(visitor.visitor_hash.len(), 64);
+            assert!(!visitor.visitor_hash.contains('.'));
         }
 
         // Verify analytics endpoint
@@ -143,6 +148,11 @@ async fn redirect_302_tracks_clicks_and_analytics_with_salted_ip_hash() {
             .await
             .unwrap();
         assert!(remaining.is_empty());
+        assert!(link_visitors::Entity::find()
+            .all(&ctx.db)
+            .await
+            .unwrap()
+            .is_empty());
     })
     .await;
 }
@@ -190,6 +200,12 @@ async fn bot_user_agents_redirect_without_counting_clicks() {
             .await
             .unwrap();
         assert!(stored_clicks.is_empty());
+        let refreshed = links::Entity::find_by_id(link.id)
+            .one(&ctx.db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(refreshed.clicks_count, 0);
     })
     .await;
 }

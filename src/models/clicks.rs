@@ -1,26 +1,35 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 
-use chrono::{DateTime, Days, Utc};
+use chrono::{DateTime, Days, NaiveDate, Utc};
 use loco_rs::prelude::*;
-use sea_orm::{sea_query::Expr, ColumnTrait, ExprTrait, QueryFilter, QueryOrder};
+use sea_orm::{
+    sea_query::{Expr, OnConflict},
+    ActiveValue::Set,
+    ColumnTrait, ExprTrait, PaginatorTrait, QueryFilter,
+};
+use serde::{Deserialize, Serialize};
 
 pub use super::_entities::clicks::{self, ActiveModel, Column, Entity, Model};
-use super::_entities::links;
+use super::{_entities::links, link_visitors};
 
 pub type Clicks = Entity;
 
 const ANALYTICS_WINDOW_DAYS: u64 = 30;
 const TOP_BREAKDOWN_LIMIT: usize = 10;
 
-#[derive(Debug, Clone)]
-pub struct NewClick {
-    pub link_id: i64,
-    pub ip_hash: String,
-    pub user_agent: Option<String>,
+fn window_start(today: NaiveDate) -> NaiveDate {
+    today
+        .checked_sub_days(Days::new(ANALYTICS_WINDOW_DAYS - 1))
+        .unwrap_or(today)
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Visit {
+    pub day: NaiveDate,
+    pub visitor_hash: Option<String>,
     pub device_type: String,
     pub browser: String,
     pub referer: String,
-    pub clicked_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone)]
@@ -45,72 +54,86 @@ pub struct LinkAnalytics {
     pub browsers: Vec<BreakdownItem>,
 }
 
-#[async_trait::async_trait]
-impl ActiveModelBehavior for ActiveModel {
-    async fn before_save<C>(self, _db: &C, insert: bool) -> std::result::Result<Self, DbErr>
-    where
-        C: ConnectionTrait,
-    {
-        if !insert && self.updated_at.is_unchanged() {
-            let mut this = self;
-            this.updated_at = ActiveValue::Set(Utc::now().fixed_offset());
-            Ok(this)
-        } else {
-            Ok(self)
-        }
-    }
-}
+impl ActiveModelBehavior for ActiveModel {}
 
 impl Model {
-    /// Atomically persist a click row and increment `links.clicks_count` in one transaction,
-    /// returning the updated link row (or `None` if the link was deleted before the worker ran).
+    /// Increment the lifetime counter and update independent daily breakdowns.
+    /// Guests only need the counter. A deleted link cannot be recreated by a late job.
     ///
     /// # Errors
     /// Returns a database error if the transaction fails.
     pub async fn record_click(
         db: &DatabaseConnection,
-        input: NewClick,
+        link_id: i64,
+        visit: Option<Visit>,
     ) -> ModelResult<Option<links::Model>> {
         let txn = db.begin().await?;
-
-        if links::Entity::find_by_id(input.link_id)
-            .one(&txn)
-            .await?
-            .is_none()
-        {
-            txn.commit().await?;
-            return Ok(None);
-        }
-
-        let now = Utc::now().fixed_offset();
-        ActiveModel {
-            link_id: ActiveValue::Set(input.link_id),
-            ip_hash: ActiveValue::Set(input.ip_hash),
-            user_agent: ActiveValue::Set(input.user_agent),
-            device_type: ActiveValue::Set(input.device_type),
-            browser: ActiveValue::Set(input.browser),
-            referer: ActiveValue::Set(input.referer),
-            clicked_at: ActiveValue::Set(input.clicked_at.fixed_offset()),
-            created_at: ActiveValue::Set(now),
-            updated_at: ActiveValue::Set(now),
-            ..Default::default()
-        }
-        .insert(&txn)
-        .await?;
-
         links::Entity::update_many()
             .col_expr(
                 links::Column::ClicksCount,
                 Expr::col(links::Column::ClicksCount).add(1),
             )
-            .filter(links::Column::Id.eq(input.link_id))
+            .filter(links::Column::Id.eq(link_id))
             .exec(&txn)
             .await?;
+        let updated = links::Entity::find_by_id(link_id).one(&txn).await?;
 
-        let updated_link = links::Entity::find_by_id(input.link_id).one(&txn).await?;
-
+        let today = Utc::now().date_naive();
+        if let Some(visit) = visit.filter(|v| {
+            updated.as_ref().is_some_and(|link| link.user_id.is_some())
+                && (window_start(today)..=today).contains(&v.day)
+        }) {
+            let day = visit.day.to_string();
+            let buckets = [
+                ("device", visit.device_type),
+                ("browser", visit.browser),
+                ("referer", visit.referer),
+            ]
+            .map(|(metric, label)| ActiveModel {
+                link_id: Set(link_id),
+                day: Set(day.clone()),
+                metric: Set(metric.into()),
+                label: Set(label),
+                total: Set(1),
+            });
+            Entity::insert_many(buckets)
+                .on_conflict(
+                    OnConflict::columns([
+                        Column::LinkId,
+                        Column::Day,
+                        Column::Metric,
+                        Column::Label,
+                    ])
+                    .value(Column::Total, Expr::col(Column::Total).add(1))
+                    .to_owned(),
+                )
+                .exec_without_returning(&txn)
+                .await?;
+            if let Some(hash) = visit.visitor_hash {
+                link_visitors::Model::record(&txn, link_id, hash, day).await?;
+            }
+        }
         txn.commit().await?;
-        Ok(updated_link)
+        Ok(updated)
+    }
+
+    /// Remove expired daily counters and visitors, including those of idle links.
+    ///
+    /// # Errors
+    /// Returns a database error if either deletion fails.
+    pub async fn prune(db: &DatabaseConnection, today: NaiveDate) -> ModelResult<()> {
+        let cutoff = window_start(today).to_string();
+        let txn = db.begin().await?;
+        Entity::delete_many()
+            .filter(Column::Day.lt(&cutoff))
+            .exec(&txn)
+            .await?;
+        link_visitors::Entity::delete_many()
+            .filter(link_visitors::Column::LastSeen.lt(cutoff))
+            .exec(&txn)
+            .await?;
+        txn.commit().await?;
+        Ok(())
     }
 
     /// Compute last-30-days analytics (dense UTC daily series + top breakdowns) for `link_id`.
@@ -123,51 +146,45 @@ impl Model {
         now: DateTime<Utc>,
     ) -> ModelResult<LinkAnalytics> {
         let today = now.date_naive();
-        let start_date = today
-            .checked_sub_days(Days::new(ANALYTICS_WINDOW_DAYS - 1))
-            .unwrap_or(today);
-        let cutoff_utc = start_date
-            .and_hms_opt(0, 0, 0)
-            .map_or(now, |naive| naive.and_utc());
-
-        // Fetch with a 1-day buffer to avoid any SQLite offset-text edge cases, then filter exactly in UTC.
-        let query_since = cutoff_utc - chrono::Duration::days(1);
+        let start_date = window_start(today);
         let rows = Entity::find()
             .filter(Column::LinkId.eq(link_id))
-            .filter(Column::ClickedAt.gte(query_since.fixed_offset()))
-            .order_by_asc(Column::ClickedAt)
+            .filter(Column::Day.between(start_date.to_string(), today.to_string()))
             .all(db)
             .await?;
+        let unique_visitors = link_visitors::Entity::find()
+            .filter(link_visitors::Column::LinkId.eq(link_id))
+            .filter(
+                link_visitors::Column::LastSeen.between(start_date.to_string(), today.to_string()),
+            )
+            .count(db)
+            .await?;
 
-        let mut daily_counts: BTreeMap<String, i64> = BTreeMap::new();
+        let mut daily_counts = BTreeMap::new();
         for offset in 0..ANALYTICS_WINDOW_DAYS {
             if let Some(day) = start_date.checked_add_days(Days::new(offset)) {
-                daily_counts.insert(day.format("%Y-%m-%d").to_string(), 0);
+                daily_counts.insert(day.to_string(), 0);
             }
         }
 
-        let mut total_clicks: i64 = 0;
-        let mut unique_ips: HashSet<String> = HashSet::new();
-        let mut referer_counts: HashMap<String, i64> = HashMap::new();
-        let mut device_counts: HashMap<String, i64> = HashMap::new();
-        let mut browser_counts: HashMap<String, i64> = HashMap::new();
-
-        for click in rows {
-            let clicked_utc = click.clicked_at.with_timezone(&Utc);
-            if clicked_utc < cutoff_utc || clicked_utc.date_naive() > today {
-                continue;
-            }
-            total_clicks += 1;
-            unique_ips.insert(click.ip_hash);
-
-            let date_key = clicked_utc.format("%Y-%m-%d").to_string();
-            if let Some(bucket) = daily_counts.get_mut(&date_key) {
-                *bucket += 1;
-            }
-
-            *referer_counts.entry(click.referer).or_insert(0) += 1;
-            *device_counts.entry(click.device_type).or_insert(0) += 1;
-            *browser_counts.entry(click.browser).or_insert(0) += 1;
+        let mut total_clicks = 0;
+        let mut referer_counts = HashMap::new();
+        let mut device_counts = HashMap::new();
+        let mut browser_counts = HashMap::new();
+        for row in rows {
+            let counts = match row.metric.as_str() {
+                // Each visit contributes exactly once to each breakdown.
+                // Count only one of them towards the daily and window totals.
+                "device" => {
+                    total_clicks += row.total;
+                    *daily_counts.entry(row.day).or_default() += row.total;
+                    &mut device_counts
+                }
+                "browser" => &mut browser_counts,
+                "referer" => &mut referer_counts,
+                _ => continue,
+            };
+            *counts.entry(row.label).or_default() += row.total;
         }
 
         let daily_clicks = daily_counts
@@ -177,7 +194,7 @@ impl Model {
 
         Ok(LinkAnalytics {
             total_clicks,
-            unique_visitors: i64::try_from(unique_ips.len()).unwrap_or(i64::MAX),
+            unique_visitors: i64::try_from(unique_visitors).unwrap_or(i64::MAX),
             daily_clicks,
             top_referers: sort_breakdown(referer_counts, TOP_BREAKDOWN_LIMIT),
             devices: sort_breakdown(device_counts, TOP_BREAKDOWN_LIMIT),

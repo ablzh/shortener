@@ -1,13 +1,11 @@
-use chrono::Utc;
 use loco_rs::{bgworker::BackgroundWorker, testing::prelude::*};
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use serial_test::serial;
 use shortener::{
     app::App,
-    models::{_entities::clicks, links},
+    models::{_entities::clicks, link_visitors, links},
     workers::click_tracker::{
-        hash_ip, is_bot_user_agent, normalize_referer, parse_browser, parse_device_type, Worker,
-        WorkerArgs,
+        is_bot_user_agent, normalize_referer, parse_browser, parse_device_type, Worker, WorkerArgs,
     },
 };
 
@@ -51,8 +49,22 @@ fn parses_user_agents_bots_referers_and_salted_ip_hash() {
     assert_eq!(normalize_referer(None), "Direct");
     assert_eq!(normalize_referer(Some("not-a-url")), "Direct");
 
-    let h1 = hash_ip(Some("203.0.113.1"), "salt-a");
-    let h2 = hash_ip(Some("203.0.113.1"), "salt-b");
+    for raw in [
+        "ftp://example.com",
+        "https://127.0.0.1/",
+        "https://[2001:db8::1]:8080",
+    ] {
+        assert_eq!(normalize_referer(Some(raw)), "Direct");
+    }
+    assert_eq!(
+        normalize_referer(Some("https://name:pass@example.com:8443/p?q=secret#frag")),
+        "example.com"
+    );
+
+    let h1 = link_visitors::Model::visitor_hash(1, "203.0.113.1", "salt-a");
+    let h2 = link_visitors::Model::visitor_hash(1, "203.0.113.1", "salt-b");
+    let h3 = link_visitors::Model::visitor_hash(2, "203.0.113.1", "salt-a");
+    assert_ne!(h1, h3);
     assert_eq!(h1.len(), 64);
     assert_ne!(h1, h2);
     assert!(!h1.contains("203.0.113.1"));
@@ -60,7 +72,7 @@ fn parses_user_agents_bots_referers_and_salted_ip_hash() {
 
 #[tokio::test]
 #[serial]
-async fn test_run_click_tracker_worker() {
+async fn guest_jobs_only_increment_the_lifetime_count() {
     let boot = boot_test::<App>().await.unwrap();
     let link = links::Model::create_guest(
         &boot.app_context.db,
@@ -74,12 +86,7 @@ async fn test_run_click_tracker_worker() {
         &boot.app_context,
         WorkerArgs {
             link_id: link.id,
-            client_ip: Some("198.51.100.7".to_string()),
-            user_agent: Some(
-                "Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101 Firefox/133.0".to_string(),
-            ),
-            referer: Some("https://example.org/post".to_string()),
-            clicked_at: Utc::now(),
+            visit: None,
         },
     )
     .await
@@ -90,10 +97,12 @@ async fn test_run_click_tracker_worker() {
         .all(&boot.app_context.db)
         .await
         .unwrap();
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].browser, "Firefox");
-    assert_eq!(rows[0].device_type, "desktop");
-    assert_eq!(rows[0].referer, "example.org");
+    assert!(rows.is_empty());
+    assert!(link_visitors::Entity::find()
+        .all(&boot.app_context.db)
+        .await
+        .unwrap()
+        .is_empty());
 
     let refreshed = links::Model::find_by_slug(&boot.app_context.db, &link.slug)
         .await

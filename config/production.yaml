@@ -62,7 +62,13 @@ workers:
   #   - BackgroundAsync - Workers operate asynchronously in the background, processing tasks with async capabilities.
   mode: BackgroundAsync
 
-  
+scheduler:
+  output: stdout
+  jobs:
+    prune_analytics:
+      run: "analytics:prune"
+      run_on_start: true
+      schedule: "0 0 0 * * *" # Midnight UTC
 
 # Mailer Configuration.
 mailer:

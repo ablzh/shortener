@@ -56,22 +56,16 @@ pub async fn redirect_slug(
     };
     let user_agent = headers
         .get(header::USER_AGENT)
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_string);
-    let referer = headers
-        .get(header::REFERER)
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_string);
+        .and_then(|v| v.to_str().ok());
+    let referer = headers.get(header::REFERER).and_then(|v| v.to_str().ok());
 
-    if let Err(err) = click_tracker::Worker::perform_later(
+    if let Err(err) = click_tracker::track(
         &ctx,
-        click_tracker::WorkerArgs {
-            link_id: link.id,
-            client_ip,
-            user_agent,
-            referer,
-            clicked_at: now,
-        },
+        &link,
+        client_ip.as_deref(),
+        user_agent,
+        referer,
+        now.date_naive(),
     )
     .await
     {

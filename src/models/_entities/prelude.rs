@@ -2,5 +2,6 @@
 
 pub use super::blocked_slugs::Entity as BlockedSlugs;
 pub use super::clicks::Entity as Clicks;
+pub use super::link_visitors::Entity as LinkVisitors;
 pub use super::links::Entity as Links;
 pub use super::users::Entity as Users;

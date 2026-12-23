@@ -6,17 +6,15 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel, Serialize, Deserialize)]
 #[sea_orm(table_name = "clicks")]
 pub struct Model {
-    pub created_at: DateTimeWithTimeZone,
-    pub updated_at: DateTimeWithTimeZone,
-    #[sea_orm(primary_key)]
-    pub id: i64,
-    pub ip_hash: String,
-    pub user_agent: Option<String>,
-    pub device_type: String,
-    pub browser: String,
-    pub referer: String,
-    pub clicked_at: DateTimeWithTimeZone,
+    #[sea_orm(primary_key, auto_increment = false)]
     pub link_id: i64,
+    #[sea_orm(primary_key, auto_increment = false, column_type = "Text")]
+    pub day: String,
+    #[sea_orm(primary_key, auto_increment = false, column_type = "Text")]
+    pub metric: String,
+    #[sea_orm(primary_key, auto_increment = false, column_type = "Text")]
+    pub label: String,
+    pub total: i64,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
@@ -25,7 +23,7 @@ pub enum Relation {
         belongs_to = "super::links::Entity",
         from = "Column::LinkId",
         to = "super::links::Column::Id",
-        on_update = "Cascade",
+        on_update = "NoAction",
         on_delete = "Cascade"
     )]
     Links,

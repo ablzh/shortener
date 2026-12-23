@@ -5,5 +5,6 @@
 pub mod _entities;
 pub mod blocked_slugs;
 pub mod clicks;
+pub mod link_visitors;
 pub mod links;
 pub mod users;
