@@ -54,7 +54,7 @@ pub async fn redirect_slug(
                 "Link not found — Shortener",
                 "404 · Not Found",
                 "This link has wandered off",
-                "There may have been a link here once, but it's gone now — most likely it was deleted. Nothing left to redirect to, so please enjoy this shocked cat instead.",
+                "There may have been a link here once, but it's gone now — most likely it was deleted. Nothing left to redirect to.",
             );
         }
         Err(err) => return Err(err.into()),
@@ -82,7 +82,7 @@ pub async fn redirect_slug(
             "Link no longer active — Shortener",
             "410 · Link Gone",
             "This link is no longer active",
-            "This short link used to point somewhere, but it has been paused, expired, or reached its click limit. Here's a shocked cat for your trouble.",
+            "This short link used to point somewhere, but it has been paused, expired, or reached its click limit.",
         );
     }
 
