@@ -182,15 +182,14 @@ impl Model {
             .await?;
 
         let user = user.ok_or_else(|| ModelError::EntityNotFound)?;
-        if let Some(expired_at) = user.magic_link_expiration {
-            if expired_at >= Local::now() {
-                Ok(user)
-            } else {
-                Err(ModelError::msg("magic token expired"))
-            }
-        } else {
+        let Some(expired_at) = user.magic_link_expiration else {
             tracing::error!("missing sign-in token expiry");
-            Err(ModelError::msg("expiration token not exists"))
+            return Err(ModelError::msg("expiration token not exists"));
+        };
+        if expired_at >= Local::now() {
+            Ok(user)
+        } else {
+            Err(ModelError::msg("magic token expired"))
         }
     }
 
@@ -210,15 +209,14 @@ impl Model {
             .await?;
 
         let user = user.ok_or_else(|| ModelError::EntityNotFound)?;
-        if let Some(sent_at) = user.reset_sent_at {
-            if sent_at + Duration::minutes(RESET_TOKEN_EXPIRATION_MIN) >= Local::now() {
-                Ok(user)
-            } else {
-                Err(ModelError::msg("reset token expired"))
-            }
-        } else {
+        let Some(sent_at) = user.reset_sent_at else {
             tracing::error!("missing reset token issue time");
-            Err(ModelError::msg("reset token sent time not exists"))
+            return Err(ModelError::msg("reset token sent time not exists"));
+        };
+        if sent_at + Duration::minutes(RESET_TOKEN_EXPIRATION_MIN) >= Local::now() {
+            Ok(user)
+        } else {
+            Err(ModelError::msg("reset token expired"))
         }
     }
 

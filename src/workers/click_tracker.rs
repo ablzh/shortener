@@ -65,6 +65,10 @@ pub struct WorkerArgs {
 }
 
 /// Discard raw request data before passing the job to the background worker.
+///
+/// # Errors
+/// Returns an error if application settings cannot be loaded or the background
+/// job cannot be enqueued.
 pub async fn track(
     ctx: &AppContext,
     link: &links::Model,

@@ -122,6 +122,7 @@ impl RealtimeBus {
     ///
     /// Non-blocking and infallible: returns the number of active subscribers
     /// (or `0` when nobody is currently connected).
+    #[allow(clippy::must_use_candidate)]
     pub fn publish(&self, user_id: i64, event: RealtimeEvent) -> usize {
         self.inner
             .tx

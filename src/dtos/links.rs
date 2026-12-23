@@ -35,10 +35,7 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for PatchField<T> {
     where
         D: Deserializer<'de>,
     {
-        Ok(match Option::<T>::deserialize(deserializer)? {
-            Some(v) => Self::Value(v),
-            None => Self::Null,
-        })
+        Ok(Option::<T>::deserialize(deserializer)?.map_or(Self::Null, Self::Value))
     }
 }
 
