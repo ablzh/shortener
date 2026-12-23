@@ -7,7 +7,7 @@ impl Task for UserDelete {
     fn task(&self) -> TaskInfo {
         TaskInfo {
             name: "user:delete".to_string(),
-            detail: "Delete a user by pid. Prompts for confirmation unless force:true is given.\nUsage:\ncargo run task user:delete pid:01H0... force:true".to_string(),
+            detail: "Delete a user, their links and analytics by pid. Prompts unless force:true is given.\nUsage:\ncargo run task user:delete pid:01H0... force:true".to_string(),
         }
     }
     async fn run(&self, app_context: &AppContext, vars: &task::Vars) -> Result<()> {
@@ -20,15 +20,10 @@ impl Task for UserDelete {
 
         let user_to_delete = users::Model::find_by_pid(&app_context.db, input).await?;
 
-        println!(
-            "User to delete:\nUsername: {}\nEmail: {}\nPID: {}",
-            user_to_delete.name, user_to_delete.email, user_to_delete.pid
-        );
-
         if !force_flag {
             println!(
-                "Are you sure you want to delete the user {}\n({})\nwith pid '{}'?\nType 'yes' and hit enter to confirm",
-                user_to_delete.name, user_to_delete.email, user_to_delete.pid
+                "Permanently delete user '{}' and all their links and analytics?\nType 'yes' and hit enter to confirm",
+                user_to_delete.pid
             );
             // Read on a blocking thread: this is an async context, and stdin
             // blocks until the user types. Doing it inline stalls the runtime.
@@ -52,10 +47,6 @@ impl Task for UserDelete {
             }
         }
 
-        let user_name = user_to_delete.name.clone();
-        let user_email = user_to_delete.email.clone();
-        let user_pid = user_to_delete.pid;
-
         user_to_delete
             .into_active_model()
             .delete(&app_context.db)
@@ -64,13 +55,7 @@ impl Task for UserDelete {
                 tracing::error!(message = err.to_string(), "could not delete user");
                 Error::string(&format!("Failed to delete user. err: {err}"))
             })?;
-        println!("User deleted successfully!");
-        tracing::info!(
-            pid = user_pid.to_string(),
-            username = user_name,
-            email = user_email,
-            "User deleted"
-        );
+        println!("User, links and analytics deleted.");
 
         Ok(())
     }

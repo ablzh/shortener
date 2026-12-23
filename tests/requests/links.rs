@@ -286,6 +286,69 @@ async fn owner_crud_slug_immutability_and_isolation() {
 
 #[tokio::test]
 #[serial]
+async fn deleting_an_account_removes_only_its_links_and_analytics() {
+    request::<App, _, _>(|request, ctx| async move {
+        let owner = prepare_data::init_user_login(&request, &ctx).await;
+        let other =
+            register_and_login(&request, &ctx, "other@example.com", "password123", "Other").await;
+        for (slug, token) in [("remove-me", &owner.token), ("keep-me", &other)] {
+            let (key, val) = prepare_data::auth_header(token);
+            let response = request
+                .post("/api/links")
+                .add_header(key, val)
+                .json(&serde_json::json!({
+                    "original_url": "https://example.com",
+                    "custom_slug": slug
+                }))
+                .await;
+            assert_eq!(response.status_code(), 201);
+        }
+        let guest = request
+            .post("/api/links")
+            .json(&serde_json::json!({"original_url": "https://example.com/guest"}))
+            .await
+            .json::<LinkResponse>();
+        assert_eq!(request.get("/s/remove-me").await.status_code(), 302);
+        assert!(!clicks::Entity::find()
+            .all(&ctx.db)
+            .await
+            .unwrap()
+            .is_empty());
+
+        let vars = loco_rs::task::Vars::from_cli_args(vec![
+            ("pid".into(), owner.user.pid.to_string()),
+            ("force".into(), "true".into()),
+        ]);
+        loco_rs::boot::run_task::<App>(&ctx, Some(&"user:delete".to_owned()), &vars)
+            .await
+            .unwrap();
+
+        for path in [
+            "/s/remove-me",
+            "/qr/remove-me",
+            "/api/links/remove-me/preview",
+        ] {
+            assert_eq!(request.get(path).await.status_code(), 404);
+        }
+        assert!(clicks::Entity::find()
+            .all(&ctx.db)
+            .await
+            .unwrap()
+            .is_empty());
+        assert_eq!(request.get("/s/keep-me").await.status_code(), 302);
+        assert_eq!(
+            request
+                .get(&format!("/s/{}", guest.slug))
+                .await
+                .status_code(),
+            302
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
 async fn safe_preview_does_not_increment_clicks() {
     request::<App, _, _>(|request, ctx| async move {
         let create_res = request
