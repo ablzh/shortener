@@ -10,6 +10,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { legalPages } from "@/lib/legal";
 import { clearToken, useIsAuthenticated } from "@/auth/token";
 
 function navLinkClass({ isActive }: { isActive: boolean }) {
@@ -105,7 +106,7 @@ export function App() {
         </main>
 
         <footer className="border-t border-border/70 bg-background/60 backdrop-blur-xs">
-          <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-3 py-5 text-sm text-muted-foreground sm:flex-row sm:px-6 sm:py-6">
+          <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-3 py-5 text-sm text-muted-foreground sm:px-6 sm:py-6 lg:flex-row">
             <div className="flex flex-col items-center gap-1 text-center sm:flex-row sm:gap-2.5 sm:text-left">
               <div className="inline-flex items-center gap-2">
                 <span className="flex size-6 items-center justify-center rounded-md bg-primary/12 text-primary">
@@ -121,43 +122,51 @@ export function App() {
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-1 text-xs font-medium sm:gap-2">
-              <a
-                href="mailto:support@ablzh.dev?subject=Report%20a%20link&body=Short%20URL%20or%20code%3A%20%0AReason%3A%20%0ADate%20and%20time%20with%20time%20zone%3A%20"
-                className="inline-flex min-h-10 items-center rounded-md px-2.5 transition-colors hover:text-foreground focus-visible:text-foreground sm:min-h-8"
-              >
-                Report a link
-              </a>
-              <Link
-                to="/"
-                className="inline-flex min-h-10 items-center rounded-md px-2.5 transition-colors hover:text-foreground focus-visible:text-foreground sm:min-h-8"
-              >
-                Shorten
-              </Link>
-              {isAuthenticated ? (
+            <div className="flex flex-col items-center text-xs font-medium lg:items-end">
+              <div className="flex flex-wrap items-center justify-center gap-1 sm:gap-2">
                 <Link
-                  to="/dashboard"
+                  to="/"
                   className="inline-flex min-h-10 items-center rounded-md px-2.5 transition-colors hover:text-foreground focus-visible:text-foreground sm:min-h-8"
                 >
-                  Dashboard
+                  Shorten
                 </Link>
-              ) : (
-                <>
+                {isAuthenticated ? (
                   <Link
-                    to="/login"
+                    to="/dashboard"
                     className="inline-flex min-h-10 items-center rounded-md px-2.5 transition-colors hover:text-foreground focus-visible:text-foreground sm:min-h-8"
                   >
-                    Log in
+                    Dashboard
                   </Link>
-                  <Link
-                    to="/register"
-                    className="inline-flex min-h-10 items-center rounded-md px-2.5 transition-colors hover:text-foreground focus-visible:text-foreground sm:min-h-8"
+                ) : (
+                  <>
+                    <Link
+                      to="/login"
+                      className="inline-flex min-h-10 items-center rounded-md px-2.5 transition-colors hover:text-foreground focus-visible:text-foreground sm:min-h-8"
+                    >
+                      Log in
+                    </Link>
+                    <Link
+                      to="/register"
+                      className="inline-flex min-h-10 items-center rounded-md px-2.5 transition-colors hover:text-foreground focus-visible:text-foreground sm:min-h-8"
+                    >
+                      Sign up
+                    </Link>
+                  </>
+                )}
+                <ThemeToggle />
+              </div>
+              <nav aria-label="Legal and support" className="flex flex-wrap justify-center gap-x-1 sm:gap-x-2">
+                {legalPages.map(({ path, label }) => (
+                  <NavLink
+                    key={path}
+                    to={path}
+                    end
+                    className="inline-flex min-h-10 items-center rounded-md px-2.5 transition-colors hover:text-foreground focus-visible:text-foreground aria-[current=page]:text-primary sm:min-h-8"
                   >
-                    Sign up
-                  </Link>
-                </>
-              )}
-              <ThemeToggle />
+                    {label}
+                  </NavLink>
+                ))}
+              </nav>
             </div>
           </div>
         </footer>

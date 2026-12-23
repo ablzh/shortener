@@ -1,0 +1,63 @@
+@reference "../index.css";
+
+.legal-document {
+  @apply text-[0.9375rem] leading-7 [overflow-wrap:anywhere] sm:text-base sm:leading-7;
+
+  h1 {
+    @apply mb-5 text-2xl font-semibold tracking-tight text-balance sm:text-3xl;
+  }
+
+  h2 {
+    @apply mt-9 mb-3 scroll-mt-20 border-t pt-6 text-xl font-semibold tracking-tight;
+  }
+
+  p, ul {
+    @apply mt-4;
+  }
+
+  strong {
+    @apply font-semibold;
+  }
+
+  ul {
+    @apply list-disc space-y-2 pl-5 marker:text-muted-foreground;
+  }
+
+  a {
+    @apply font-medium text-primary underline underline-offset-4 hover:decoration-2 focus-visible:ring-2;
+  }
+
+  code {
+    @apply rounded bg-muted px-1 py-0.5 text-[0.875em];
+  }
+
+  table {
+    @apply mt-5 w-full table-fixed text-left text-sm leading-6;
+  }
+
+  th, td {
+    @apply border-b px-3 py-3 align-top;
+  }
+
+  th {
+    @apply bg-muted font-medium;
+  }
+
+  th:first-child, td:first-child {
+    @apply w-1/4 font-medium;
+  }
+
+  @media (width < 40rem) {
+    thead {
+      @apply sr-only;
+    }
+
+    tr, td {
+      @apply block px-0;
+    }
+
+    td:first-child {
+      @apply w-full border-0 pb-0 font-semibold;
+    }
+  }
+}

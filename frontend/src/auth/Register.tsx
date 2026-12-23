@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { ApiClientError, post } from "@/api/client";
 import { setToken, useIsAuthenticated } from "@/auth/token";
+import { FormNotice } from "@/components/FormNotice";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -223,6 +224,10 @@ export function Register() {
                 </Alert>
               )}
 
+              <FormNotice>
+                Shortener checks the code and limits verification attempts.
+              </FormNotice>
+
               <Button
                 type="submit"
                 size="lg"
@@ -387,6 +392,12 @@ export function Register() {
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
+
+            <FormNotice action="Continue">
+              We use your name or nickname, email and password to create and
+              protect your account. Brevo sends the verification email and may
+              track opens and clicks.
+            </FormNotice>
 
             <Button
               type="submit"

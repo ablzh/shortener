@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { ApiClientError, post } from "@/api/client";
 import { useIsAuthenticated } from "@/auth/token";
+import { FormNotice } from "@/components/FormNotice";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -137,6 +138,10 @@ export function ForgotPassword() {
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
+
+            <FormNotice>
+              Brevo delivers password reset emails and may track opens and clicks.
+            </FormNotice>
 
             <Button
               type="submit"

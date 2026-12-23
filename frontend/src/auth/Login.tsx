@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircleIcon, Loader2Icon, LogInIcon } from "lucide-react";
 import { ApiClientError, post } from "@/api/client";
 import { setToken, useIsAuthenticated } from "@/auth/token";
+import { FormNotice } from "@/components/FormNotice";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -167,6 +168,11 @@ export function Login() {
                 </AlertDescription>
               </Alert>
             )}
+
+            <FormNotice>
+              We use these details to sign you in and store a sign-in token
+              in this browser.
+            </FormNotice>
 
             <Button
               type="submit"

@@ -24,6 +24,7 @@ import { ApiClientError } from "@/api/client";
 import { createLink } from "@/api/links";
 import { useIsAuthenticated } from "@/auth/token";
 import type { LinkResponse } from "@/bindings/LinkResponse";
+import { LinkFormNotice } from "@/components/FormNotice";
 import { BorderBeam } from "@/components/magicui/border-beam";
 import { DotPattern } from "@/components/magicui/dot-pattern";
 import { NumberTicker } from "@/components/magicui/number-ticker";
@@ -215,7 +216,7 @@ export function Home() {
                   required
                   aria-invalid={errorMessage ? "true" : undefined}
                   aria-describedby={
-                    errorMessage ? "guest-url-error" : "guest-url-helper"
+                    errorMessage ? "guest-url-error guest-url-helper" : "guest-url-helper"
                   }
                   value={originalUrl}
                   onChange={(e) => {
@@ -253,36 +254,18 @@ export function Home() {
               </ShimmerButton>
             </div>
 
-            <p
-              id="guest-url-helper"
-              className="px-1 text-center text-xs text-muted-foreground sm:text-left"
-            >
-              {isAuthenticated ? (
-                <>
-                  Need custom slugs, expiration dates, or detailed analytics?
-                  Open your{" "}
-                  <Link
-                    to="/dashboard"
-                    className="font-medium text-primary underline underline-offset-4 transition-opacity hover:opacity-80"
-                  >
-                    Dashboard
-                  </Link>
-                  .
-                </>
-              ) : (
-                <>
-                  No account required.{" "}
-                  <Link
-                    to="/register"
-                    className="font-medium text-primary underline underline-offset-4 transition-opacity hover:opacity-80"
-                  >
-                    Sign up free
-                  </Link>{" "}
-                  for custom slugs, click limits, expiration dates, and 30-day
-                  analytics.
-                </>
-              )}
-            </p>
+            <div className="space-y-1.5 px-1 text-xs text-muted-foreground">
+              <LinkFormNotice id="guest-url-helper" action="Shorten URL" guest={!isAuthenticated} />
+              <p>
+                <Link
+                  to={isAuthenticated ? "/dashboard" : "/register"}
+                  className="font-medium text-primary underline underline-offset-4 hover:decoration-2"
+                >
+                  {isAuthenticated ? "Open your dashboard" : "Sign up free"}
+                </Link>{" "}
+                for custom slugs, expiration dates and 30-day analytics.
+              </p>
+            </div>
           </form>
 
           {errorMessage && (

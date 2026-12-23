@@ -8,6 +8,7 @@ import {
   Loader2Icon,
 } from "lucide-react";
 import { ApiClientError, post } from "@/api/client";
+import { FormNotice } from "@/components/FormNotice";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -196,6 +197,10 @@ export function ResetPassword() {
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
+
+            <FormNotice>
+              Shortener saves a hash of your new password to protect your account.
+            </FormNotice>
 
             <Button
               type="submit"

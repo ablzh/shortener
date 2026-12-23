@@ -33,6 +33,7 @@ import {
 } from "@/api/links";
 import type { LinkResponse } from "@/bindings/LinkResponse";
 import type { LinkStatus } from "@/bindings/LinkStatus";
+import { LinkFormNotice, NoticeLink } from "@/components/FormNotice";
 import { LinkStatusBadge } from "@/components/LinkStatusBadge";
 import { RealtimeStatusBadge } from "@/components/RealtimeStatusBadge";
 import { useRealtime } from "@/realtime/RealtimeContext";
@@ -395,6 +396,7 @@ export function Dashboard() {
                 />
                 <Input
                   id="dash-url"
+                  aria-describedby="create-link-notice"
                   name="original_url"
                   type="url"
                   placeholder="https://example.com/campaign"
@@ -509,6 +511,7 @@ export function Dashboard() {
               </div>
             </div>
 
+            <LinkFormNotice id="create-link-notice" action="Create link" />
             <div className="flex items-center gap-3 pt-1">
               <Button
                 type="submit"
@@ -1089,6 +1092,10 @@ export function Dashboard() {
                       className="block size-60"
                     />
                   </div>
+                  <p className="text-center text-xs leading-5 text-muted-foreground">
+                    Opening this link counts as a visit. Share the{" "}
+                    <NoticeLink to="/privacy">Privacy Notice</NoticeLink> with the QR code.
+                  </p>
                 </div>
               ) : (
                 <div className="flex flex-col gap-3 py-1">
@@ -1221,6 +1228,7 @@ export function Dashboard() {
                   <Label htmlFor="edit-url">Destination URL</Label>
                   <Input
                     id="edit-url"
+                    aria-describedby="edit-link-notice"
                     name="original_url"
                     type="url"
                     autoCorrect="off"
@@ -1318,6 +1326,8 @@ export function Dashboard() {
                     onCheckedChange={setEditIsActive}
                   />
                 </div>
+
+                <LinkFormNotice id="edit-link-notice" action="Save changes" />
 
                 {editError && (
                   <Alert variant="destructive">

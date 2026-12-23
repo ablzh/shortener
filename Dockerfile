@@ -8,6 +8,7 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 
 COPY frontend/ ./
+COPY docs/legal/privacy.md docs/legal/terms.md docs/legal/abuse.md docs/legal/young-visitors.md /usr/src/docs/legal/
 RUN npm run build
 
 FROM --platform=$BUILDPLATFORM rust:1-slim-bookworm AS backend-builder

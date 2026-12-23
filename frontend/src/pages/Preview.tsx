@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { ApiClientError } from "@/api/client";
 import { getLinkPreview } from "@/api/links";
+import { NoticeLink } from "@/components/FormNotice";
 import { LinkStatusBadge } from "@/components/LinkStatusBadge";
 import { Button } from "@/components/ui/button";
 import {
@@ -78,13 +79,14 @@ export function Preview() {
                 : "Something went wrong while inspecting this short link."}
             </CardDescription>
           </CardHeader>
-          <CardFooter>
+          <CardFooter className="flex flex-wrap items-center gap-4 text-sm">
             <Button asChild variant="outline">
               <Link to="/">
                 <ArrowLeftIcon className="size-4" aria-hidden="true" />
                 Back to Home
               </Link>
             </Button>
+            <NoticeLink to="/abuse">Report a link</NoticeLink>
           </CardFooter>
         </Card>
       </section>
@@ -146,6 +148,11 @@ export function Preview() {
             Shortener uses your IP address to estimate unique visitors.
             The owner can see the count change live.
           </p>
+          <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+            <NoticeLink to="/privacy">Privacy Notice</NoticeLink>
+            <NoticeLink to="/privacy/young-visitors">For younger visitors</NoticeLink>
+            <NoticeLink to="/abuse">Report a link</NoticeLink>
+          </div>
         </CardContent>
 
         <CardFooter className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:gap-2.5">
