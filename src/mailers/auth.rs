@@ -27,10 +27,8 @@ impl AuthMailer {
                 from: Some(settings.mail_from),
                 to: user.email.clone(),
                 locals: json!({
-                  "name": user.name,
                   "otpCode": otp_code,
-                  "expiresMinutes": users::VERIFICATION_OTP_EXPIRATION_MIN,
-                  "host": settings.base_url
+                  "expiresMinutes": users::VERIFICATION_OTP_EXPIRATION_MIN
                 }),
                 ..Default::default()
             },
@@ -53,7 +51,6 @@ impl AuthMailer {
                 from: Some(settings.mail_from),
                 to: user.email.clone(),
                 locals: json!({
-                  "name": user.name,
                   "resetToken": user.reset_token,
                   "expiresMinutes": users::RESET_TOKEN_EXPIRATION_MIN,
                   "host": settings.base_url
@@ -79,10 +76,10 @@ impl AuthMailer {
                 from: Some(settings.mail_from),
                 to: user.email.clone(),
                 locals: json!({
-                  "name": user.name,
                   "token": user.magic_link_token.clone().ok_or_else(|| Error::string(
-                            "the user model not contains magic link token",
+                            "Missing sign-in token",
                     ))?,
+                  "expiresMinutes": users::MAGIC_LINK_EXPIRATION_MIN,
                   "host": settings.base_url
                 }),
                 ..Default::default()

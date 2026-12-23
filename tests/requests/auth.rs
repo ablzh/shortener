@@ -24,7 +24,7 @@ async fn can_register_and_sends_hashed_otp() {
     request::<App, _, _>(|request, ctx| async move {
         let email = "test@loco.com";
         let payload = serde_json::json!({
-            "name": "loco",
+            "name": "Private Recipient",
             "email": email,
             "password": "12341234"
         });
@@ -51,6 +51,10 @@ async fn can_register_and_sends_hashed_otp() {
         let deliveries = ctx.mailer.unwrap().deliveries();
         assert_eq!(deliveries.count, 1);
         assert!(deliveries.messages[0].contains("noreply@bot.ablzh.dev"));
+        let message = &deliveries.messages[0];
+        assert!(message.contains("Subject: Confirm your Shortener account"));
+        assert!(!message.contains("Private Recipient"));
+        assert!(!message.contains("<img"));
     })
     .await;
 }
@@ -339,10 +343,13 @@ async fn can_reset_password() {
             .replace("=3D", "=");
         assert!(
             decoded_body.contains(&format!(
-                "http://localhost:5150/reset-password?token={reset_token}"
+                "http://localhost:5150/reset-password#{reset_token}"
             )),
             "reset email should contain frontend reset-password URL without duplicate port"
         );
+        assert!(!decoded_body.contains("?token="));
+        assert!(!decoded_body.contains("href="));
+        assert!(!decoded_body.contains("<img"));
 
         // Short password rejected
         let weak_reset = request
@@ -440,6 +447,10 @@ async fn can_auth_with_magic_link() {
         let magic_link_token = user
             .magic_link_token
             .expect("Magic link token should be generated");
+        let body = deliveries.messages[0].replace("=\r\n", "");
+        assert!(body.contains(&format!("/api/auth/magic-link/{magic_link_token}")));
+        assert!(!body.contains("href="));
+        assert!(!body.contains("<img"));
         let magic_link_response = request
             .get(&format!("/api/auth/magic-link/{magic_link_token}"))
             .await;

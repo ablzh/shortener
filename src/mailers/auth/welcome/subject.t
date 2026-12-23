@@ -1,1 +1,1 @@
-Your verification code: {{otpCode}}
+Confirm your Shortener account

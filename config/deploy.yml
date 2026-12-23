@@ -46,9 +46,9 @@ env:
   clear:
     APP_BASE_URL: https://ablzh.dev
     APP_MAIL_FROM: "Shortener <noreply@bot.ablzh.dev>"
-    # Brevo SMTP settings (https://app.brevo.com/settings/keys/smtp)
-    MAILER_HOST: smtp-relay.brevo.com
-    MAILER_PORT: "587"
+    # Choose a relay with open tracking and URL rewriting disabled.
+    MAILER_HOST: '<%= ENV.fetch("MAILER_HOST") %>'
+    MAILER_PORT: '<%= ENV.fetch("MAILER_PORT", "587") %>'
     MAILER_SECURE: "true"
   secret:
     - JWT_SECRET

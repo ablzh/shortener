@@ -1,1 +1,1 @@
-Magic link example
+Sign in to Shortener

@@ -72,10 +72,6 @@ async fn register(
     let user = match users::Model::find_by_email(&ctx.db, &normalized.email).await {
         Ok(existing) => {
             if existing.email_verified_at.is_some() {
-                tracing::info!(
-                    user_email = &normalized.email,
-                    "skipping registration for already verified email"
-                );
                 return format::json(());
             }
             existing
@@ -144,7 +140,6 @@ async fn verify_otp(
             let token = user
                 .generate_jwt(&jwt_secret.secret, jwt_secret.expiration)
                 .or_else(|_| unauthorized("unauthorized!"))?;
-            tracing::info!(pid = user.pid.to_string(), "user verified via OTP");
             format::json(LoginResponse::new(&user, &token))
         }
         VerifyOtpOutcome::AlreadyVerified => Err(Error::CustomError(
@@ -242,7 +237,6 @@ async fn reset(State(ctx): State<AppContext>, Json(params): Json<ResetParams>) -
 async fn login(State(ctx): State<AppContext>, Json(params): Json<LoginParams>) -> Result<Response> {
     let email = normalize_email(&params.email);
     let Ok(user) = users::Model::find_by_email(&ctx.db, &email).await else {
-        tracing::debug!(email = email, "login attempt with non-existent email");
         return unauthorized("Invalid credentials!");
     };
 
@@ -281,16 +275,11 @@ async fn magic_link(
 ) -> Result<Response> {
     let email_regex = get_allow_email_domain_re();
     if !email_regex.is_match(&params.email) {
-        tracing::debug!(
-            email = params.email,
-            "The provided email is invalid or does not match the allowed domains"
-        );
         return bad_request("invalid request");
     }
 
     let Ok(user) = users::Model::find_by_email(&ctx.db, &normalize_email(&params.email)).await
     else {
-        tracing::debug!(email = params.email, "user not found by email");
         return format::empty_json();
     };
 
@@ -327,15 +316,10 @@ async fn resend_verification_email(
     let email = normalize_email(&params.email);
 
     let Ok(user) = users::Model::find_by_email(&ctx.db, &email).await else {
-        tracing::info!(email = email, "User not found for resend verification");
         return format::json(());
     };
 
     if user.email_verified_at.is_some() {
-        tracing::info!(
-            pid = user.pid.to_string(),
-            "User already verified, skipping resend"
-        );
         return format::json(());
     }
 
@@ -363,7 +347,6 @@ async fn resend_verification_email(
     }
 
     AuthMailer::send_welcome(&ctx, &user, &otp_code).await?;
-    tracing::info!(pid = user.pid.to_string(), "Verification OTP re-sent");
 
     format::json(())
 }

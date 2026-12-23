@@ -22,11 +22,11 @@ pub fn extract_latest_otp(ctx: &AppContext) -> String {
         .messages
         .last()
         .expect("at least one email should have been delivered");
-    let re = Regex::new(r"Your verification code:\s*(\d{6})").expect("valid otp regex");
+    let re = Regex::new(r"Your Shortener verification code is (\d{6})").expect("valid otp regex");
     re.captures(message)
         .and_then(|caps| caps.get(1))
         .map(|m| m.as_str().to_string())
-        .expect("verification email should contain a 6-digit OTP code in Subject")
+        .expect("verification email should contain a 6-digit OTP in the body")
 }
 
 pub async fn init_user_login(request: &TestServer, ctx: &AppContext) -> LoggedInUser {
