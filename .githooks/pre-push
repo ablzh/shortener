@@ -1,0 +1,18 @@
+#!/usr/bin/env sh
+set -eu
+
+# Run the same checks as .github/workflows/ci.yaml before pushing.
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+
+echo "==> cargo fmt --all -- --check"
+cargo fmt --all -- --check
+
+echo "==> cargo clippy"
+cargo clippy --all-features -- -D warnings -W clippy::pedantic -W clippy::nursery -W rust-2018-idioms
+
+echo "==> frontend test & build"
+(cd frontend && npm test && npm run build)
+
+echo "==> cargo test --all-features --all"
+cargo test --all-features --all
