@@ -320,13 +320,13 @@ export function Register() {
             method="post"
           >
             <div className="flex flex-col gap-2">
-              <Label htmlFor="name">Name</Label>
+              <Label htmlFor="name">Name or nickname</Label>
               <Input
                 id="name"
                 name="name"
                 type="text"
-                placeholder="Ada Lovelace"
-                autoComplete="name"
+                placeholder="Ada"
+                autoComplete="nickname"
                 minLength={2}
                 required
                 value={name}

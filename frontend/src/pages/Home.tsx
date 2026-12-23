@@ -54,7 +54,7 @@ const HOW_IT_WORKS_STEPS = [
     step: "03",
     title: "Track",
     description:
-      "Inspect privacy-first 30-day clicks, unique visitors, referers, and devices.",
+      "See 30 days of clicks, estimated unique visitors, sources, and devices.",
     icon: TrendingUpIcon,
   },
 ] as const;
@@ -560,8 +560,8 @@ export function Home() {
                 </h2>
               </div>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Let visitors verify the destination domain and link status
-                before redirecting, without inflating click counts.
+                Visitors can check an active link’s destination before opening
+                it. Previews don’t count as visits.
               </p>
             </div>
           </article>
@@ -615,8 +615,8 @@ export function Home() {
                 </h2>
               </div>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Privacy-first daily click trends, salted unique visitors, top
-                referers, devices, and browser breakdowns.
+                Sign in before creating a link to see daily clicks, estimated
+                unique visitors, referring sites, devices, and browsers.
               </p>
             </div>
           </article>

@@ -141,6 +141,11 @@ export function Preview() {
             Check the address before continuing. Shortener does not verify the
             safety of external sites.
           </p>
+          <p className="text-sm text-muted-foreground">
+            Continuing counts a visit. For links created with an account,
+            Shortener uses your IP address to estimate unique visitors.
+            The owner can see the count change live.
+          </p>
         </CardContent>
 
         <CardFooter className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:gap-2.5">
