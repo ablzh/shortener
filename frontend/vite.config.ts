@@ -36,7 +36,8 @@ export default defineConfig(({ mode }) => {
           },
         },
         '/api': `http://localhost:${backendPort}`,
-        '/s': `http://localhost:${backendPort}`,
+        // Match short links without proxying Vite's /src/ modules.
+        '/s/': `http://localhost:${backendPort}`,
         '/qr': `http://localhost:${backendPort}`,
       },
     },
