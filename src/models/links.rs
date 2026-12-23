@@ -2,13 +2,14 @@ use std::collections::{BTreeMap, HashMap};
 
 use chrono::{DateTime, Utc};
 use loco_rs::{hash, model::query, prelude::*};
-use sea_orm::{ColumnTrait, Condition, ExprTrait, QueryFilter, QueryOrder};
+use sea_orm::{ColumnTrait, Condition, ExprTrait, QueryFilter, QueryOrder, QueryTrait};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use url::Url;
 use validator::ValidationError;
 
 pub use super::_entities::links::{self, ActiveModel, Column, Entity, Model};
+use super::blocked_slugs;
 pub type Links = Entity;
 
 pub const MAX_URL_LENGTH: usize = 2048;
@@ -70,7 +71,7 @@ pub struct LinkValidator {
     pub max_clicks: Option<i64>,
 }
 
-fn validate_slug_format(slug: &str) -> std::result::Result<(), ValidationError> {
+pub(super) fn validate_slug_format(slug: &str) -> std::result::Result<(), ValidationError> {
     if slug.len() < MIN_SLUG_LENGTH || slug.len() > MAX_SLUG_LENGTH {
         let mut err = ValidationError::new("slug_length");
         err.message = Some("Slug must be between 3 and 32 characters.".into());
@@ -234,6 +235,17 @@ impl ActiveModelBehavior for ActiveModel {
     }
 }
 
+// Read the block list in the same query as the link. An operator can block a
+// code from another process without trusting the owner's is_active flag.
+fn unblocked() -> sea_orm::sea_query::Expr {
+    Column::Slug.not_in_subquery(
+        blocked_slugs::Entity::find()
+            .select_only()
+            .column(blocked_slugs::Column::Slug)
+            .into_query(),
+    )
+}
+
 impl Model {
     /// Compute the effective status of a link at the given UTC instant.
     #[must_use]
@@ -269,6 +281,7 @@ impl Model {
         let normalized = normalize_slug(slug);
         Entity::find()
             .filter(Column::Slug.eq(normalized))
+            .filter(unblocked())
             .one(db)
             .await?
             .ok_or_else(|| ModelError::EntityNotFound)
@@ -286,6 +299,7 @@ impl Model {
         Entity::find()
             .filter(Column::Id.eq(id))
             .filter(Column::UserId.eq(user_id))
+            .filter(unblocked())
             .one(db)
             .await?
             .ok_or_else(|| ModelError::EntityNotFound)
@@ -303,7 +317,9 @@ impl Model {
         pagination: &query::PaginationQuery,
         now: DateTime<Utc>,
     ) -> Result<query::PageResponse<Self>> {
-        let mut cond = Condition::all().add(Column::UserId.eq(user_id));
+        let mut cond = Condition::all()
+            .add(Column::UserId.eq(user_id))
+            .add(unblocked());
 
         if let Some(term) = search.map(str::trim).filter(|s| !s.is_empty()) {
             let pattern = format!("%{}%", term.to_ascii_lowercase());
@@ -427,11 +443,12 @@ impl Model {
                     "Custom slug must be 3-32 characters of letters, numbers, hyphens, or underscores.",
                 ));
             }
-            if Entity::find()
-                .filter(Column::Slug.eq(&normalized))
-                .one(&txn)
-                .await?
-                .is_some()
+            if blocked_slugs::Model::contains(&txn, &normalized).await?
+                || Entity::find()
+                    .filter(Column::Slug.eq(&normalized))
+                    .one(&txn)
+                    .await?
+                    .is_some()
             {
                 return Err(ModelError::EntityAlreadyExists);
             }
@@ -466,8 +483,15 @@ impl Model {
     /// # Errors
     /// Returns `ModelError::EntityNotFound` if missing or not owned by `user_id`.
     pub async fn delete_owned(db: &DatabaseConnection, id: i64, user_id: i64) -> ModelResult<()> {
-        let link = Self::find_owned_by_id(db, id, user_id).await?;
-        link.delete(db).await?;
+        // Owners may still erase a blocked link. Its code remains reserved.
+        let deleted = Entity::delete_many()
+            .filter(Column::Id.eq(id))
+            .filter(Column::UserId.eq(user_id))
+            .exec(db)
+            .await?;
+        if deleted.rows_affected == 0 {
+            return Err(ModelError::EntityNotFound);
+        }
         Ok(())
     }
 }
@@ -507,7 +531,7 @@ impl ActiveModel {
 async fn generate_unique_slug<C: ConnectionTrait>(db: &C) -> ModelResult<String> {
     for _ in 0..10 {
         let candidate = hash::random_string(RANDOM_SLUG_LENGTH).to_ascii_lowercase();
-        if is_reserved_slug(&candidate) {
+        if is_reserved_slug(&candidate) || blocked_slugs::Model::contains(db, &candidate).await? {
             continue;
         }
         if Entity::find()

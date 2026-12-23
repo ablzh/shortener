@@ -16,7 +16,7 @@ use std::path::Path;
 #[allow(unused_imports)]
 use crate::{
     controllers,
-    models::_entities::{clicks, links, users},
+    models::_entities::{blocked_slugs, clicks, links, users},
     tasks,
     workers::downloader::DownloadWorker,
 };
@@ -79,11 +79,13 @@ impl Hooks for App {
 
     #[allow(unused_variables)]
     fn register_tasks(tasks: &mut Tasks) {
+        tasks.register(tasks::moderate_link::ModerateLink);
         // tasks-inject (do not remove)
         tasks.register(tasks::user_create::UserCreate);
         tasks.register(tasks::user_delete::UserDelete);
     }
     async fn truncate(ctx: &AppContext) -> Result<()> {
+        truncate_table(&ctx.db, blocked_slugs::Entity).await?;
         truncate_table(&ctx.db, clicks::Entity).await?;
         truncate_table(&ctx.db, links::Entity).await?;
         truncate_table(&ctx.db, users::Entity).await?;

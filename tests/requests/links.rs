@@ -286,6 +286,47 @@ async fn owner_crud_slug_immutability_and_isolation() {
 
 #[tokio::test]
 #[serial]
+async fn a_blocked_code_cannot_be_reactivated_or_reclaimed() {
+    request::<App, _, _>(|request, ctx| async move {
+        let user = prepare_data::init_user_login(&request, &ctx).await;
+        let (key, val) = prepare_data::auth_header(&user.token);
+        let payload = serde_json::json!({
+            "original_url": "https://example.com",
+            "custom_slug": "blocked-code",
+        });
+        let link = request
+            .post("/api/links")
+            .add_header(key.clone(), val.clone())
+            .json(&payload)
+            .await
+            .json::<LinkResponse>();
+        shortener::models::blocked_slugs::Model::set_blocked(&ctx.db, "BLOCKED-code", true)
+            .await
+            .unwrap();
+        let path = format!("/api/links/{}", link.id);
+        let patch = request
+            .patch(&path)
+            .add_header(key.clone(), val.clone())
+            .json(&serde_json::json!({"is_active": true}))
+            .await;
+        assert_eq!(patch.status_code(), 404);
+        let delete = request
+            .delete(&path)
+            .add_header(key.clone(), val.clone())
+            .await;
+        assert_eq!(delete.status_code(), 204);
+        let recreate = request
+            .post("/api/links")
+            .add_header(key, val)
+            .json(&payload)
+            .await;
+        assert_eq!(recreate.status_code(), 409);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
 async fn deleting_an_account_removes_only_its_links_and_analytics() {
     request::<App, _, _>(|request, ctx| async move {
         let owner = prepare_data::init_user_login(&request, &ctx).await;
