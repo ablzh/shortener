@@ -285,7 +285,7 @@ export function LinkAnalytics() {
           >
             <Link to={`/preview/${data.link.slug}`}>
               <ShieldCheckIcon className="size-4" aria-hidden="true" />
-              Safe preview
+              Link preview
             </Link>
           </Button>
           {data.link.status === "active" && (

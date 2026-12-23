@@ -51,6 +51,7 @@ async fn redirect_302_tracks_clicks_and_analytics_with_salted_ip_hash() {
             )
             .await;
         assert_eq!(r1.status_code(), 302);
+        assert_eq!(r1.headers()[header::REFERRER_POLICY], "no-referrer");
         assert_eq!(
             r1.headers()
                 .get(header::LOCATION)
@@ -195,7 +196,7 @@ async fn bot_user_agents_redirect_without_counting_clicks() {
 
 #[tokio::test]
 #[serial]
-async fn gone_410_on_paused_expired_and_max_clicks_for_redirect_and_qr() {
+async fn unavailable_links_hide_their_destination_on_all_public_routes() {
     request::<App, _, _>(|request, ctx| async move {
         let user = prepare_data::init_user_login(&request, &ctx).await;
         let (auth_key, auth_val) = prepare_data::auth_header(&user.token);
@@ -245,7 +246,8 @@ async fn gone_410_on_paused_expired_and_max_clicks_for_redirect_and_qr() {
             .post("/api/links")
             .add_header(auth_key.clone(), auth_val.clone())
             .json(&serde_json::json!({
-                "original_url": "https://example.com/paused",
+                "original_url": "https://example.com/paused?secret=private",
+                "title": "Secret title",
                 "custom_slug": "paused-link"
             }))
             .await;
@@ -259,6 +261,13 @@ async fn gone_410_on_paused_expired_and_max_clicks_for_redirect_and_qr() {
         assert_eq!(patch.status_code(), 200);
         assert_eq!(request.get("/s/paused-link").await.status_code(), 410);
         assert_eq!(request.get("/qr/paused-link").await.status_code(), 410);
+
+        for slug in ["expired-link", "one-shot", "PAUSED-LINK"] {
+            let preview = request.get(&format!("/api/links/{slug}/preview")).await;
+            assert_eq!(preview.status_code(), 410);
+            assert_eq!(preview.headers()[header::CACHE_CONTROL], "no-store");
+            assert!(preview.text().is_empty());
+        }
     })
     .await;
 }

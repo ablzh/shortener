@@ -304,6 +304,7 @@ async fn safe_preview_does_not_increment_clicks() {
             ))
             .await;
         assert_eq!(preview_res.status_code(), 200);
+        assert_eq!(preview_res.headers()["cache-control"], "no-store");
         let preview: LinkPreviewResponse = serde_json::from_str(&preview_res.text()).unwrap();
         assert_eq!(preview.original_url, "https://example.com/safe-target");
         assert!(preview.is_available);

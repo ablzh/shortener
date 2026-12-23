@@ -247,14 +247,19 @@ pub async fn analytics(
     ))
 }
 
-/// Public safe preview of a link's destination and status without recording a click.
+/// Public preview of an available link without recording a click.
 ///
 /// # Errors
 /// Returns `404` if the slug does not exist.
 #[debug_handler]
 pub async fn preview(Path(slug): Path<String>, State(ctx): State<AppContext>) -> Result<Response> {
     let link = links::Model::find_by_slug(&ctx.db, &slug).await?;
-    format::json(LinkPreviewResponse::from_model(&link, Utc::now()))
+    let now = Utc::now();
+    let response = format::render().header(header::CACHE_CONTROL, "no-store");
+    if !link.is_available(now) {
+        return response.status(StatusCode::GONE).empty();
+    }
+    response.json(LinkPreviewResponse::from_model(&link, now))
 }
 
 pub fn routes() -> Routes {

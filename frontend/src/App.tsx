@@ -122,6 +122,12 @@ export function App() {
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-1 text-xs font-medium sm:gap-2">
+              <a
+                href="mailto:support@ablzh.dev?subject=Report%20a%20link&body=Short%20URL%20or%20code%3A%20%0AReason%3A%20%0ADate%20and%20time%20with%20time%20zone%3A%20"
+                className="inline-flex min-h-10 items-center rounded-md px-2.5 transition-colors hover:text-foreground focus-visible:text-foreground sm:min-h-8"
+              >
+                Report a link
+              </a>
               <Link
                 to="/"
                 className="inline-flex min-h-10 items-center rounded-md px-2.5 transition-colors hover:text-foreground focus-visible:text-foreground sm:min-h-8"

@@ -169,7 +169,7 @@ export function Home() {
 
           <p className="max-w-2xl text-base leading-relaxed text-pretty text-muted-foreground sm:text-lg">
             Paste any http:// or https:// link to get a fast short URL, crisp
-            scalable SVG QR code, and built-in destination safety preview in one
+            scalable SVG QR code, and built-in destination preview in one
             step.
           </p>
         </motion.div>
@@ -379,7 +379,7 @@ export function Home() {
                           className="size-4"
                           aria-hidden="true"
                         />
-                        Safe preview
+                        Link preview
                       </Link>
                     </Button>
                   </div>
@@ -517,7 +517,7 @@ export function Home() {
             </div>
           </article>
 
-          {/* Bento 2: Safe Previews */}
+          {/* Bento 2: Link previews */}
           <article className="group flex flex-col justify-between gap-5 rounded-2xl border border-zinc-200/80 bg-white/80 p-5 shadow-xs backdrop-blur-sm transition-colors duration-200 hover:border-blue-500/40 dark:border-white/10 dark:bg-zinc-900/55 dark:hover:border-blue-400/40">
             <div
               aria-hidden="true"
@@ -556,7 +556,7 @@ export function Home() {
                   aria-hidden="true"
                 />
                 <h2 className="text-base font-semibold tracking-tight">
-                  Safe Previews
+                  Link Previews
                 </h2>
               </div>
               <p className="text-sm leading-relaxed text-muted-foreground">

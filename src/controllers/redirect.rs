@@ -85,6 +85,7 @@ pub async fn redirect_slug(
     format::render()
         .status(StatusCode::FOUND)
         .header(header::LOCATION, &link.original_url)
+        .header(header::REFERRER_POLICY, "no-referrer")
         .header(header::CACHE_CONTROL, "no-store")
         .empty()
 }
