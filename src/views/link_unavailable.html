@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cpath d='M13.5 11.5h-2a4.5 4.5 0 0 0 0 9h2m5-9h2a4.5 4.5 0 0 1 0 9h-2m-6-4.5h7' fill='none' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+    <script>
+      (() => {
+        try {
+          const saved = localStorage.getItem("color-scheme");
+          if (saved === "dark" || saved === "light") {
+            const meta = document.querySelector('meta[name="color-scheme"]');
+            if (meta) meta.setAttribute("content", saved);
+            document.documentElement.classList.add(saved);
+          }
+        } catch {}
+      })();
+    </script>
+    <title>{{TITLE}}</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+
+        --bg-light: oklch(0.985 0.003 255);
+        --bg-dark: oklch(0.135 0.012 260);
+        --fg-light: oklch(0.16 0.015 260);
+        --fg-dark: oklch(0.97 0.004 255);
+        --card-light: oklch(1 0 0);
+        --card-dark: oklch(0.18 0.014 260);
+        --muted-light: oklch(0.955 0.006 258);
+        --muted-dark: oklch(0.235 0.014 260);
+        --muted-fg-light: oklch(0.48 0.018 258);
+        --muted-fg-dark: oklch(0.72 0.016 258);
+        --primary-light: oklch(0.488 0.217 262.8);
+        --primary-dark: oklch(0.72 0.155 256);
+        --primary-fg-light: oklch(0.985 0 0);
+        --primary-fg-dark: oklch(0.13 0.02 260);
+        --border-light: oklch(0.9 0.008 258);
+        --border-dark: oklch(1 0 0 / 12%);
+        --ring-light: oklch(0.55 0.2 262.8);
+        --ring-dark: oklch(0.72 0.155 256);
+
+        --bg: var(--bg-light);
+        --fg: var(--fg-light);
+        --card: var(--card-light);
+        --muted: var(--muted-light);
+        --muted-fg: var(--muted-fg-light);
+        --primary: var(--primary-light);
+        --primary-fg: var(--primary-fg-light);
+        --border: var(--border-light);
+        --ring: var(--ring-light);
+
+        accent-color: var(--primary);
+      }
+
+      :root.light {
+        color-scheme: light;
+      }
+
+      :root.dark {
+        color-scheme: dark;
+        --bg: var(--bg-dark);
+        --fg: var(--fg-dark);
+        --card: var(--card-dark);
+        --muted: var(--muted-dark);
+        --muted-fg: var(--muted-fg-dark);
+        --primary: var(--primary-dark);
+        --primary-fg: var(--primary-fg-dark);
+        --border: var(--border-dark);
+        --ring: var(--ring-dark);
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root:not(.light) {
+          --bg: var(--bg-dark);
+          --fg: var(--fg-dark);
+          --card: var(--card-dark);
+          --muted: var(--muted-dark);
+          --muted-fg: var(--muted-fg-dark);
+          --primary: var(--primary-dark);
+          --primary-fg: var(--primary-fg-dark);
+          --border: var(--border-dark);
+          --ring: var(--ring-dark);
+        }
+      }
+
+      @supports (color: light-dark(white, black)) {
+        :root {
+          --bg: light-dark(var(--bg-light), var(--bg-dark));
+          --fg: light-dark(var(--fg-light), var(--fg-dark));
+          --card: light-dark(var(--card-light), var(--card-dark));
+          --muted: light-dark(var(--muted-light), var(--muted-dark));
+          --muted-fg: light-dark(var(--muted-fg-light), var(--muted-fg-dark));
+          --primary: light-dark(var(--primary-light), var(--primary-dark));
+          --primary-fg: light-dark(var(--primary-fg-light), var(--primary-fg-dark));
+          --border: light-dark(var(--border-light), var(--border-dark));
+          --ring: light-dark(var(--ring-light), var(--ring-dark));
+        }
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        background: var(--bg);
+        color: var(--fg);
+      }
+
+      .topbar {
+        border-bottom: 1px solid var(--border);
+        background: var(--bg);
+      }
+
+      .topbar-inner {
+        max-width: 72rem;
+        margin: 0 auto;
+        height: 3.5rem;
+        padding: 0 1rem;
+        display: flex;
+        align-items: center;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        text-decoration: none;
+        color: var(--fg);
+        font-weight: 600;
+        font-size: 1rem;
+        letter-spacing: -0.01em;
+        border-radius: 0.5rem;
+        padding: 0.25rem 0.375rem;
+        margin-left: -0.375rem;
+      }
+
+      .brand-mark {
+        width: 2rem;
+        height: 2rem;
+        border-radius: 0.5rem;
+        background: var(--primary);
+        color: var(--primary-fg);
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+      }
+
+      main {
+        flex: 1;
+        display: grid;
+        place-items: center;
+        padding: 2rem 1rem 3rem;
+      }
+
+      .card {
+        width: 100%;
+        max-width: 30rem;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        padding: 2rem 1.5rem;
+        text-align: center;
+        box-shadow: 0 1px 3px rgb(0 0 0 / 0.06);
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.25rem 0.75rem;
+        border-radius: 9999px;
+        background: var(--muted);
+        border: 1px solid var(--border);
+        color: var(--muted-fg);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 0.75rem;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+      }
+
+      .media-wrap {
+        margin: 1.25rem auto 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      .cat-frame {
+        display: inline-block;
+        padding: 0.375rem;
+        border-radius: 0.875rem;
+        background: #ffffff;
+        border: 1px solid var(--border);
+        box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
+        line-height: 0;
+      }
+
+      .cat-frame img {
+        display: block;
+        width: 140px;
+        height: 250px;
+        border-radius: 0.5rem;
+        object-fit: cover;
+      }
+
+      .motion-toggle {
+        appearance: none;
+        background: transparent;
+        border: 1px solid var(--border);
+        color: var(--muted-fg);
+        border-radius: 0.5rem;
+        padding: 0.25rem 0.625rem;
+        font: inherit;
+        font-size: 0.75rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: color 0.15s ease, background-color 0.15s ease;
+      }
+
+      .motion-toggle:hover {
+        background: var(--muted);
+        color: var(--fg);
+      }
+
+      .motion-toggle[hidden] {
+        display: none;
+      }
+
+      h1 {
+        margin: 1.25rem 0 0;
+        font-size: 1.5rem;
+        line-height: 1.25;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+
+      p {
+        margin: 0.75rem auto 0;
+        max-width: 24rem;
+        font-size: 0.9375rem;
+        line-height: 1.55;
+        color: var(--muted-fg);
+      }
+
+      .actions {
+        margin-top: 1.5rem;
+        display: flex;
+        justify-content: center;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 2.5rem;
+        padding: 0 1.25rem;
+        border-radius: 0.5rem;
+        background: var(--primary);
+        color: var(--primary-fg);
+        text-decoration: none;
+        font-size: 0.875rem;
+        font-weight: 500;
+        transition: opacity 0.15s ease;
+      }
+
+      .btn:hover {
+        opacity: 0.92;
+      }
+
+      .brand:focus-visible,
+      .btn:focus-visible,
+      .motion-toggle:focus-visible {
+        outline: 2px solid var(--ring);
+        outline-offset: 2px;
+      }
+
+      @media (forced-colors: active) {
+        .badge,
+        .card,
+        .btn {
+          border: 1px solid CanvasText;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="/">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 17H7A5 5 0 0 1 7 7h2" />
+              <path d="M15 7h2a5 5 0 1 1 0 10h-2" />
+              <line x1="8" x2="16" y1="12" y2="12" />
+            </svg>
+          </span>
+          <span>Shortener</span>
+        </a>
+      </div>
+    </header>
+
+    <main>
+      <section class="card" aria-labelledby="page-heading">
+        <span class="badge">{{BADGE}}</span>
+
+        <div class="media-wrap">
+          <div class="cat-frame">
+            <picture>
+              <source
+                id="cat-static"
+                srcset="/shocked-cat-static.webp"
+                media="(prefers-reduced-motion: reduce)"
+              />
+              <img
+                src="/shocked-cat.webp"
+                alt="A shocked tabby cat staring wide-eyed with the caption wow"
+                width="112"
+                height="200"
+                decoding="async"
+              />
+            </picture>
+          </div>
+          <button type="button" id="motion-toggle" class="motion-toggle" hidden>
+            Pause animation
+          </button>
+        </div>
+
+        <h1 id="page-heading">{{HEADING}}</h1>
+        <p>{{DESCRIPTION}}</p>
+
+        <div class="actions">
+          <a class="btn" href="/">Back to Shortener</a>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      (() => {
+        const source = document.getElementById("cat-static");
+        const button = document.getElementById("motion-toggle");
+        if (!source || !button) return;
+
+        const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+        let manual = false;
+        let paused = mq.matches;
+
+        const sync = () => {
+          source.media = paused ? "all" : "not all";
+          button.textContent = paused ? "Play animation" : "Pause animation";
+        };
+
+        button.hidden = false;
+        sync();
+
+        button.addEventListener("click", () => {
+          manual = true;
+          paused = !paused;
+          sync();
+        });
+
+        mq.addEventListener("change", (event) => {
+          if (!manual) {
+            paused = event.matches;
+            sync();
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>

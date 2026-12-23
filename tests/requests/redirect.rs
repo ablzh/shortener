@@ -142,6 +142,13 @@ async fn redirect_302_tracks_clicks_and_analytics_with_salted_ip_hash() {
             .add_header(auth_key, auth_val)
             .await;
         assert_eq!(del.status_code(), 204);
+        let after_delete = request.get("/s/launch-2026").await;
+        assert_eq!(after_delete.status_code(), 404);
+        assert_eq!(after_delete.headers()[header::CACHE_CONTROL], "no-store");
+        let after_delete_body = after_delete.text();
+        assert!(after_delete_body.contains("This link has wandered off"));
+        assert!(after_delete_body.contains("/shocked-cat.webp"));
+        assert!(!after_delete_body.contains("launch-2026"));
         let remaining = clicks::Entity::find()
             .filter(clicks::Column::LinkId.eq(link.id))
             .all(&ctx.db)
@@ -276,7 +283,19 @@ async fn unavailable_links_hide_their_destination_on_all_public_routes() {
             .json(&serde_json::json!({ "is_active": false }))
             .await;
         assert_eq!(patch.status_code(), 200);
-        assert_eq!(request.get("/s/paused-link").await.status_code(), 410);
+        let paused_redirect = request.get("/s/paused-link").await;
+        assert_eq!(paused_redirect.status_code(), 410);
+        assert_eq!(paused_redirect.headers()[header::CACHE_CONTROL], "no-store");
+        assert!(paused_redirect
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|ct| ct.starts_with("text/html")));
+        let paused_body = paused_redirect.text();
+        assert!(paused_body.contains("This link is no longer active"));
+        assert!(paused_body.contains("/shocked-cat.webp"));
+        assert!(!paused_body.contains("secret=private"));
+        assert!(!paused_body.contains("Secret title"));
         assert_eq!(request.get("/qr/paused-link").await.status_code(), 410);
 
         for slug in ["expired-link", "one-shot", "PAUSED-LINK"] {
@@ -332,16 +351,38 @@ async fn qr_svg_and_missing_slug_404_not_spa_html() {
         assert!(body.contains("<svg"));
         assert!(body.contains("</svg>"));
 
-        // Missing slugs return 404 (never SPA index.html)
+        // Missing slugs return the custom HTML 404 page (never SPA index.html)
         let missing_redirect = request.get("/s/does-not-exist").await;
         assert_eq!(missing_redirect.status_code(), 404);
-        assert!(!missing_redirect
-            .text()
-            .to_ascii_lowercase()
-            .contains("<!doctype html>"));
+        assert_eq!(
+            missing_redirect.headers()[header::CACHE_CONTROL],
+            "no-store"
+        );
+        assert!(missing_redirect
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|ct| ct.starts_with("text/html")));
+        let missing_body = missing_redirect.text();
+        assert!(missing_body.contains("This link has wandered off"));
+        assert!(missing_body.contains("/shocked-cat.webp"));
+        assert!(missing_body.contains("/shocked-cat-static.webp"));
+        assert!(!missing_body.contains("<div id=\"root\">"));
+        assert!(!missing_body.contains("does-not-exist"));
+
+        // Static cat assets are served cleanly from frontend/dist
+        assert_eq!(request.get("/shocked-cat.webp").await.status_code(), 200);
+        assert_eq!(
+            request.get("/shocked-cat-static.webp").await.status_code(),
+            200
+        );
 
         let missing_qr = request.get("/qr/does-not-exist").await;
         assert_eq!(missing_qr.status_code(), 404);
+        assert!(!missing_qr
+            .text()
+            .to_ascii_lowercase()
+            .contains("<!doctype html>"));
     })
     .await;
 }

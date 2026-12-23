@@ -14,10 +14,31 @@ use crate::{
     workers::click_tracker,
 };
 
+const UNAVAILABLE_PAGE_HTML: &str = include_str!("../views/link_unavailable.html");
+
+fn render_unavailable_page(
+    status: StatusCode,
+    title: &str,
+    badge: &str,
+    heading: &str,
+    description: &str,
+) -> Result<Response> {
+    let html = UNAVAILABLE_PAGE_HTML
+        .replace("{{TITLE}}", title)
+        .replace("{{BADGE}}", badge)
+        .replace("{{HEADING}}", heading)
+        .replace("{{DESCRIPTION}}", description);
+
+    format::render()
+        .status(status)
+        .header(header::CACHE_CONTROL, "no-store")
+        .html(&html)
+}
+
 /// Redirect a short slug to its destination URL (`302 Found`), or `404` / `410 Gone`.
 ///
 /// # Errors
-/// Returns `404` when the slug does not exist, or database/response errors.
+/// Returns database or response rendering errors.
 #[debug_handler]
 pub async fn redirect_slug(
     Path(slug): Path<String>,
@@ -25,7 +46,19 @@ pub async fn redirect_slug(
     headers: HeaderMap,
     State(ctx): State<AppContext>,
 ) -> Result<Response> {
-    let link = links::Model::find_by_slug(&ctx.db, &slug).await?;
+    let link = match links::Model::find_by_slug(&ctx.db, &slug).await {
+        Ok(link) => link,
+        Err(ModelError::EntityNotFound) => {
+            return render_unavailable_page(
+                StatusCode::NOT_FOUND,
+                "Link not found — Shortener",
+                "404 · Not Found",
+                "This link has wandered off",
+                "There may have been a link here once, but it's gone now — most likely it was deleted. Nothing left to redirect to, so please enjoy this shocked cat instead.",
+            );
+        }
+        Err(err) => return Err(err.into()),
+    };
     let now = Utc::now();
 
     if !link.is_available(now) {
@@ -44,10 +77,13 @@ pub async fn redirect_slug(
                 }
             }
         }
-        return format::render()
-            .status(StatusCode::GONE)
-            .header(header::CACHE_CONTROL, "no-store")
-            .text("This short link is no longer active.");
+        return render_unavailable_page(
+            StatusCode::GONE,
+            "Link no longer active — Shortener",
+            "410 · Link Gone",
+            "This link is no longer active",
+            "This short link used to point somewhere, but it has been paused, expired, or reached its click limit. Here's a shocked cat for your trouble.",
+        );
     }
 
     let client_ip = match remote_ip {
