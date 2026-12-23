@@ -12,9 +12,9 @@ const vite = await createServer({
 });
 after(() => vite.close());
 
-const { legalPages } = await vite.ssrLoadModule("/src/lib/legal.ts");
+const { legalPages, TERMS_VERSION } = await vite.ssrLoadModule("/src/lib/legal.ts");
 const { LegalPage } = await vite.ssrLoadModule("/src/pages/LegalPage.tsx");
-const { LinkFormNotice } = await vite.ssrLoadModule("/src/components/FormNotice.tsx");
+const { LinkFormNotice, TermsCheckbox } = await vite.ssrLoadModule("/src/components/FormNotice.tsx");
 
 const paths = ["/privacy", "/terms", "/abuse", "/privacy/young-visitors"];
 
@@ -42,6 +42,12 @@ for (const page of legalPages) {
     if (page.path === "/privacy" || page.path === "/terms") {
       assert.match(article, /Effective \d{1,2} [A-Z][a-z]+ \d{4}/);
     }
+    if (page.path === "/terms") {
+      const date = new Date(TERMS_VERSION).toLocaleDateString("en-GB", {
+        dateStyle: "long", timeZone: "UTC",
+      });
+      assert.ok(article.includes("Effective " + date));
+    }
     if (page.path === "/privacy") {
       assert.match(article, /legitimate interest/i);
       assert.match(article, /object to this processing/);
@@ -51,13 +57,23 @@ for (const page of legalPages) {
   });
 }
 
+test("the terms checkbox requires an explicit choice and links to both documents", () => {
+  const html = renderToStaticMarkup(
+    createElement(TermsCheckbox, { checked: false, onChange() {} }),
+  );
+  assert.match(html, /type="checkbox"[^>]*required/);
+  assert.doesNotMatch(html, /\bchecked=/);
+  assert.match(html, /I agree to the .*href="\/terms"/);
+  assert.match(html, /acknowledge the .*href="\/privacy"/);
+});
+
 test("link forms explain visibility and keep the form open while reading policies", () => {
   for (const guest of [true, false]) {
     const html = renderToStaticMarkup(
-      createElement(LinkFormNotice, { id: "notice", action: "Shorten URL", guest }),
+      createElement(LinkFormNotice, { id: "notice", guest }),
     );
     assert.match(html, /full destination/);
-    assert.match(html, /By selecting Shorten URL/);
+    assert.doesNotMatch(html, /By selecting/);
     assert.match(html, /href="\/privacy" target="_blank"/);
     assert.match(html, /href="\/terms" target="_blank"/);
     assert.equal(html.includes('href="/abuse"'), guest);

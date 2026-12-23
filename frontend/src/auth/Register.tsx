@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import { ApiClientError, post } from "@/api/client";
 import { setToken, useIsAuthenticated } from "@/auth/token";
-import { FormNotice } from "@/components/FormNotice";
+import { FormNotice, TermsCheckbox } from "@/components/FormNotice";
+import { TERMS_VERSION } from "@/lib/legal";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -54,6 +55,7 @@ export function Register() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState(initialVerifyEmail);
   const [password, setPassword] = useState("");
+  const [accepted, setAccepted] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [isPending, setIsPending] = useState(false);
   const [isResending, setIsResending] = useState(false);
@@ -75,6 +77,7 @@ export function Register() {
 
   async function handleRegisterSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!accepted || isPending) return;
     setError(null);
     setInfo(null);
     setIsPending(true);
@@ -84,6 +87,7 @@ export function Register() {
         name: name.trim(),
         email: normalizedEmail,
         password,
+        accepted_terms_version: TERMS_VERSION,
       });
       setEmail(normalizedEmail);
       setOtpCode("");
@@ -393,16 +397,17 @@ export function Register() {
               </Alert>
             )}
 
-            <FormNotice action="Continue">
+            <p className="text-xs leading-5 text-muted-foreground">
               We use your name or nickname, email and password to create and
               protect your account. Brevo sends the verification email and may
               track opens and clicks.
-            </FormNotice>
+            </p>
+            <TermsCheckbox checked={accepted} onChange={setAccepted} />
 
             <Button
               type="submit"
               size="lg"
-              disabled={isPending}
+              disabled={!accepted || isPending}
               className="mt-1 h-10 w-full"
             >
               {isPending ? (

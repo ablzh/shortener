@@ -20,6 +20,7 @@ pub struct Model {
     pub expires_at: Option<DateTimeWithTimeZone>,
     pub is_active: bool,
     pub user_id: Option<i64>,
+    pub terms_version: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

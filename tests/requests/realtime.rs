@@ -24,6 +24,7 @@ async fn register_and_login(
     let reg = request
         .post("/api/auth/register")
         .json(&serde_json::json!({
+            "accepted_terms_version": shortener::controllers::TERMS_VERSION,
             "name": name,
             "email": email,
             "password": password,

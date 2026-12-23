@@ -386,6 +386,7 @@ impl Model {
         db: &DatabaseConnection,
         original_url: &str,
         base_url: &str,
+        terms_version: String,
     ) -> ModelResult<Self> {
         let clean_url = validate_target_url(original_url, base_url)?;
         let txn = db.begin().await?;
@@ -394,6 +395,7 @@ impl Model {
         let now = Utc::now().fixed_offset();
         let link = ActiveModel {
             user_id: ActiveValue::Set(None),
+            terms_version: ActiveValue::Set(Some(terms_version)),
             slug: ActiveValue::Set(slug),
             original_url: ActiveValue::Set(clean_url),
             title: ActiveValue::Set(None),

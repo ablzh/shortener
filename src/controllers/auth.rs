@@ -64,6 +64,7 @@ async fn register(
 ) -> Result<Response> {
     let settings = AppSettings::from_context(&ctx)?;
     let normalized = RegisterParams {
+        accepted_terms_version: Some(super::require_terms(params.accepted_terms_version)?),
         email: normalize_email(&params.email),
         password: params.password,
         name: params.name.trim().to_string(),

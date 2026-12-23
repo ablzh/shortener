@@ -18,12 +18,35 @@ macro_rules! configure_insta {
 
 #[tokio::test]
 #[serial]
+async fn registration_requires_current_terms_before_creating_an_account() {
+    request::<App, _, _>(|request, ctx| async move {
+        let email = "unchecked@example.com";
+        let missing = serde_json::json!({
+            "name": "Guest",
+            "email": email,
+            "password": "password123",
+        });
+        let mut outdated = missing.clone();
+        outdated["accepted_terms_version"] = "outdated".into();
+        for payload in [missing, outdated] {
+            let response = request.post("/api/auth/register").json(&payload).await;
+            assert_eq!(response.status_code(), 400);
+        }
+        assert!(users::Model::find_by_email(&ctx.db, email).await.is_err());
+        assert_eq!(ctx.mailer.unwrap().deliveries().count, 0);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
 async fn can_register_and_sends_hashed_otp() {
     configure_insta!();
 
     request::<App, _, _>(|request, ctx| async move {
         let email = "test@loco.com";
         let payload = serde_json::json!({
+            "accepted_terms_version": shortener::controllers::TERMS_VERSION,
             "name": "Private Recipient",
             "email": email,
             "password": "12341234"
@@ -35,6 +58,11 @@ async fn can_register_and_sends_hashed_otp() {
         let saved_user = users::Model::find_by_email(&ctx.db, email)
             .await
             .expect("registration should have persisted a user");
+        assert_eq!(
+            saved_user.terms_version.as_deref(),
+            Some(shortener::controllers::TERMS_VERSION)
+        );
+        assert!(saved_user.terms_accepted_at.is_some());
 
         let otp = prepare_data::extract_latest_otp(&ctx);
         assert_eq!(otp.len(), 6);
@@ -69,6 +97,7 @@ async fn cannot_login_before_email_otp_verification() {
         let reg = request
             .post("/api/auth/register")
             .json(&serde_json::json!({
+                "accepted_terms_version": shortener::controllers::TERMS_VERSION,
                 "name": "unverified",
                 "email": email,
                 "password": password
@@ -111,6 +140,7 @@ async fn can_verify_otp_and_login() {
         let reg = request
             .post("/api/auth/register")
             .json(&serde_json::json!({
+                "accepted_terms_version": shortener::controllers::TERMS_VERSION,
                 "name": "loco",
                 "email": email,
                 "password": password
@@ -166,6 +196,7 @@ async fn otp_enforces_max_attempts_and_expiry() {
         request
             .post("/api/auth/register")
             .json(&serde_json::json!({
+                "accepted_terms_version": shortener::controllers::TERMS_VERSION,
                 "name": "loco",
                 "email": email,
                 "password": "password123"
@@ -217,6 +248,7 @@ async fn otp_enforces_max_attempts_and_expiry() {
         let rereg = request
             .post("/api/auth/register")
             .json(&serde_json::json!({
+                "accepted_terms_version": shortener::controllers::TERMS_VERSION,
                 "name": "loco",
                 "email": email,
                 "password": "newpassword123"
@@ -251,6 +283,7 @@ async fn reregistering_unverified_email_refreshes_credentials_and_otp() {
             request
                 .post("/api/auth/register")
                 .json(&serde_json::json!({
+                    "accepted_terms_version": shortener::controllers::TERMS_VERSION,
                     "name": "First",
                     "email": email,
                     "password": "first-password"
@@ -264,6 +297,7 @@ async fn reregistering_unverified_email_refreshes_credentials_and_otp() {
             request
                 .post("/api/auth/register")
                 .json(&serde_json::json!({
+                    "accepted_terms_version": shortener::controllers::TERMS_VERSION,
                     "name": "Second",
                     "email": email,
                     "password": "second-password"
@@ -499,6 +533,7 @@ async fn resend_verification_enforces_cooldown_and_skips_verified() {
         let reg = request
             .post("/api/auth/register")
             .json(&serde_json::json!({
+                "accepted_terms_version": shortener::controllers::TERMS_VERSION,
                 "name": "loco",
                 "email": email,
                 "password": "password123"

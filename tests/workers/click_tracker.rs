@@ -78,6 +78,7 @@ async fn guest_jobs_only_increment_the_lifetime_count() {
         &boot.app_context.db,
         "https://example.com/worker-test",
         "http://localhost:5150",
+        shortener::controllers::TERMS_VERSION.into(),
     )
     .await
     .unwrap();

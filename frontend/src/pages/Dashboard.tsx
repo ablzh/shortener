@@ -511,7 +511,7 @@ export function Dashboard() {
               </div>
             </div>
 
-            <LinkFormNotice id="create-link-notice" action="Create link" />
+            <LinkFormNotice id="create-link-notice" />
             <div className="flex items-center gap-3 pt-1">
               <Button
                 type="submit"
@@ -1327,7 +1327,7 @@ export function Dashboard() {
                   />
                 </div>
 
-                <LinkFormNotice id="edit-link-notice" action="Save changes" />
+                <LinkFormNotice id="edit-link-notice" />
 
                 {editError && (
                   <Alert variant="destructive">

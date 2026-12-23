@@ -37,7 +37,7 @@ async fn upgrade_preserves_active_metrics_and_deduplicates_returning_visitors() 
                 (2, datetime('now'), 'guest', 'discard', 'desktop', 'Chrome', 'guest.test')",
         [previous.clone().into(), previous.into()]
     )).await.unwrap();
-    Migrator::up(&db, Some(1)).await.unwrap();
+    Migrator::up(&db, None).await.unwrap();
 
     let now = Utc::now();
     let stats = clicks::Model::analytics_last_30_days(&db, 1, now)

@@ -33,6 +33,8 @@ You can inspect an address by replacing `/s/` with `/preview/` in the short URL 
 | Share a link | While the link is active, its public preview displays the full address, including URL parameters, title and status. Pausing, expiry, reaching the click limit or an operator block hides the destination from new public previews. Others may already have copied it. |
 | Use the site or contact support | Infrastructure and service logs can contain IP addresses, request paths, times, browser details, delivery information and errors. These logs help keep Shortener running and protect it from misuse. Shortener uses your email address, message and any details you supply to answer requests, review reports and resolve problems. |
 
+Shortener records which version of the [Terms of Use](terms.md) you accepted and when. At registration, this record stays with your account. For each guest link, the version and link creation time stay with that link. This helps Shortener establish which terms applied. The record is removed from the active database when the corresponding account or guest link is deleted.
+
 ## Why Shortener processes this information
 
 - Shortener uses the account and link details needed to carry out your requests under the [Terms of Use](terms.md), including steps you request before creating an account.

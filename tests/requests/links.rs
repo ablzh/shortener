@@ -9,7 +9,10 @@ use shortener::{
         common::Page,
         links::{LinkPreviewResponse, LinkResponse},
     },
-    models::{_entities::clicks, links::LinkStatus},
+    models::{
+        _entities::clicks,
+        links::{self, LinkStatus},
+    },
     views::auth::LoginResponse,
 };
 
@@ -25,6 +28,7 @@ async fn register_and_login(
     let reg = request
         .post("/api/auth/register")
         .json(&serde_json::json!({
+            "accepted_terms_version": shortener::controllers::TERMS_VERSION,
             "name": name,
             "email": email,
             "password": password,
@@ -48,11 +52,23 @@ async fn register_and_login(
 #[tokio::test]
 #[serial]
 async fn guest_link_creation_and_restrictions() {
-    request::<App, _, _>(|request, _ctx| async move {
-        // Basic guest creation works
+    request::<App, _, _>(|request, ctx| async move {
+        for payload in [
+            serde_json::json!({"original_url": "https://example.com/docs"}),
+            serde_json::json!({
+                "original_url": "https://example.com/docs",
+                "accepted_terms_version": "outdated"
+            }),
+        ] {
+            let rejected = request.post("/api/links").json(&payload).await;
+            assert_eq!(rejected.status_code(), 400);
+        }
+        assert!(links::Entity::find().all(&ctx.db).await.unwrap().is_empty());
+
         let res = request
             .post("/api/links")
             .json(&serde_json::json!({
+                "accepted_terms_version": shortener::controllers::TERMS_VERSION,
                 "original_url": "https://example.com/docs"
             }))
             .await;
@@ -69,6 +85,10 @@ async fn guest_link_creation_and_restrictions() {
             format!("http://localhost:5150/qr/{}", created.slug)
         );
         assert_eq!(created.status, LinkStatus::Active);
+        let saved = links::Model::find_by_slug(&ctx.db, &created.slug)
+            .await
+            .unwrap();
+        assert_eq!(saved.terms_version.as_deref(), Some(shortener::controllers::TERMS_VERSION));
 
         // Guest cannot set custom_slug, title, max_clicks, or expires_at
         for payload in [
@@ -346,7 +366,10 @@ async fn deleting_an_account_removes_only_its_links_and_analytics() {
         }
         let guest = request
             .post("/api/links")
-            .json(&serde_json::json!({"original_url": "https://example.com/guest"}))
+            .json(&serde_json::json!({
+                "accepted_terms_version": shortener::controllers::TERMS_VERSION,
+                "original_url": "https://example.com/guest"
+            }))
             .await
             .json::<LinkResponse>();
         assert_eq!(request.get("/s/remove-me").await.status_code(), 302);
@@ -395,6 +418,7 @@ async fn safe_preview_does_not_increment_clicks() {
         let create_res = request
             .post("/api/links")
             .json(&serde_json::json!({
+                "accepted_terms_version": shortener::controllers::TERMS_VERSION,
                 "original_url": "https://example.com/safe-target"
             }))
             .await;

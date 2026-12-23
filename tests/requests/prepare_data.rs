@@ -31,6 +31,7 @@ pub fn extract_latest_otp(ctx: &AppContext) -> String {
 
 pub async fn init_user_login(request: &TestServer, ctx: &AppContext) -> LoggedInUser {
     let register_payload = serde_json::json!({
+        "accepted_terms_version": shortener::controllers::TERMS_VERSION,
         "name": "loco",
         "email": USER_EMAIL,
         "password": USER_PASSWORD

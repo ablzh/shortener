@@ -103,6 +103,10 @@ No Nginx or Node.js runtime is required in production: the Docker image ships on
 | `POST /api/auth/forgot` / `reset` | Public | Request password reset email / complete reset |
 | `GET /api/auth/current` | JWT | Return current authenticated user |
 
+For `POST /api/auth/register` and each guest `POST /api/links`, include `"accepted_terms_version": "2026-12-23"` after accepting the [Terms of Use](docs/legal/terms.md). Missing or outdated versions return `400`. Authenticated link creation needs no extra field. The server records the version and acceptance time on the account or uses the guest link’s creation time. Existing records are left unchanged.
+
+When updating the terms, keep the effective date and `TERMS_VERSION` in [the API](src/controllers/mod.rs) and [the client](frontend/src/lib/legal.ts) in sync.
+
 The redirect, QR and public preview API return `410` for paused, expired or exhausted links. Missing and operator-blocked codes return `404`. Neither case exposes the destination. The SPA route `/preview/{slug}` loads the preview API and displays a message if the link is unavailable.
 
 ## Local Development

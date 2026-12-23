@@ -6,6 +6,8 @@ Effective 23 December 2026
 
 These terms apply when you register, create or manage a short link, or distribute a QR code using Shortener, including through the API. They also apply to links created without an account. Shortener uses the details you provide to set up your account, send verification and recovery emails, and store and redirect your links.
 
+When you register, you agree to these terms and acknowledge the [Privacy Notice](privacy.md). If you create a link without signing in, we ask you to do this each time. Signed-in users can create links without repeating this step.
+
 ## Before you shorten a link
 
 **Only submit URLs and titles that you are allowed to make public.** While the link is active, anyone who knows or guesses the short code can see the full destination, including its parameters, and the title in the preview. Pausing the link, reaching its click limit or letting it expire stops new redirects and hides the destination from public previews. This cannot recall copies already shared.

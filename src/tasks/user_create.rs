@@ -27,6 +27,7 @@ impl Task for UserCreate {
             .map_err(|_| Error::string("password is mandatory"))?;
 
         let register_params = RegisterParams {
+            accepted_terms_version: None,
             email: email.to_owned(),
             password: password.to_owned(),
             name: name.to_owned(),

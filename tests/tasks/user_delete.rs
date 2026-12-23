@@ -12,6 +12,7 @@ async fn can_run_user_delete_by_pid() {
     let user = users::Model::create_with_password(
         &boot.app_context.db,
         &users::RegisterParams {
+            accepted_terms_version: None,
             email: "test@example.com".to_string(),
             password: "securepassword".to_string(),
             name: "Test User".to_string(),

@@ -164,6 +164,7 @@ async fn bot_user_agents_redirect_without_counting_clicks() {
         let create_res = request
             .post("/api/links")
             .json(&serde_json::json!({
+                "accepted_terms_version": shortener::controllers::TERMS_VERSION,
                 "original_url": "https://example.com/bot-test"
             }))
             .await;
@@ -295,6 +296,7 @@ async fn qr_svg_and_missing_slug_404_not_spa_html() {
         let create_res = request
             .post("/api/links")
             .json(&serde_json::json!({
+                "accepted_terms_version": shortener::controllers::TERMS_VERSION,
                 "original_url": "https://example.com/qr-target"
             }))
             .await;

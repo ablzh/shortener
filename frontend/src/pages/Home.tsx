@@ -24,7 +24,7 @@ import { ApiClientError } from "@/api/client";
 import { createLink } from "@/api/links";
 import { useIsAuthenticated } from "@/auth/token";
 import type { LinkResponse } from "@/bindings/LinkResponse";
-import { LinkFormNotice } from "@/components/FormNotice";
+import { LinkFormNotice, NoticeLink, TermsCheckbox } from "@/components/FormNotice";
 import { BorderBeam } from "@/components/magicui/border-beam";
 import { DotPattern } from "@/components/magicui/dot-pattern";
 import { NumberTicker } from "@/components/magicui/number-ticker";
@@ -32,7 +32,17 @@ import { ShimmerButton } from "@/components/magicui/shimmer-button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
+import { TERMS_VERSION } from "@/lib/legal";
 
 const ANALYTICS_SPARKLINE = [18, 26, 22, 35, 31, 46, 42, 58, 54, 71, 82, 100];
 
@@ -82,6 +92,8 @@ export function Home() {
   const [originalUrl, setOriginalUrl] = useState("");
   const [created, setCreated] = useState<LinkResponse | null>(null);
   const [copied, setCopied] = useState(false);
+  const [guestDialogOpen, setGuestDialogOpen] = useState(false);
+  const [accepted, setAccepted] = useState(false);
   const isAuthenticated = useIsAuthenticated();
   const sampleShortLink =
     typeof window !== "undefined" && window.location.host
@@ -89,7 +101,7 @@ export function Home() {
       : "ablzh.dev/s/demo";
 
   const shortenMutation = useMutation({
-    mutationFn: (url: string) => createLink({ original_url: url }),
+    mutationFn: createLink,
     onSuccess: (link) => {
       setCreated(link);
       setCopied(false);
@@ -99,10 +111,24 @@ export function Home() {
 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!originalUrl.trim()) return;
+    if (!originalUrl.trim() || shortenMutation.isPending) return;
+    if (!isAuthenticated) {
+      setAccepted(false);
+      setGuestDialogOpen(true);
+      return;
+    }
+    shorten();
+  }
+
+  function shorten() {
+    if (!isAuthenticated && !accepted) return;
+    setGuestDialogOpen(false);
     setCreated(null);
     setCopied(false);
-    shortenMutation.mutate(originalUrl.trim());
+    shortenMutation.mutate({
+      original_url: originalUrl.trim(),
+      accepted_terms_version: isAuthenticated ? undefined : TERMS_VERSION,
+    });
   }
 
   async function handleCopy() {
@@ -170,8 +196,7 @@ export function Home() {
 
           <p className="max-w-2xl text-base leading-relaxed text-pretty text-muted-foreground sm:text-lg">
             Paste any http:// or https:// link to get a fast short URL, crisp
-            scalable SVG QR code, and built-in destination preview in one
-            step.
+            scalable SVG QR code, and built-in destination preview.
           </p>
         </motion.div>
 
@@ -255,7 +280,7 @@ export function Home() {
             </div>
 
             <div className="space-y-1.5 px-1 text-xs text-muted-foreground">
-              <LinkFormNotice id="guest-url-helper" action="Shorten URL" guest={!isAuthenticated} />
+              <LinkFormNotice id="guest-url-helper" guest={!isAuthenticated} />
               <p>
                 <Link
                   to={isAuthenticated ? "/dashboard" : "/register"}
@@ -267,6 +292,51 @@ export function Home() {
               </p>
             </div>
           </form>
+
+          <Dialog
+            open={guestDialogOpen && !isAuthenticated}
+            onOpenChange={setGuestDialogOpen}
+          >
+            <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>Before you create a link</DialogTitle>
+                <DialogDescription>
+                  You’re responsible for what you share. We may disable links
+                  that break these rules.
+                </DialogDescription>
+              </DialogHeader>
+              <ul className="list-disc space-y-1.5 pl-5 text-sm leading-5 marker:text-muted-foreground">
+                <li>No phishing, scams, malware or spam.</li>
+                <li>No illegal, abusive or exploitative content.</li>
+                <li>Keep private information out of links.</li>
+                <li>Never use links to secretly track someone.</li>
+                <li>
+                  Tell recipients that Shortener counts visits and share the
+                  privacy notice.
+                </li>
+              </ul>
+              <TermsCheckbox checked={accepted} onChange={setAccepted} />
+              <p className="text-sm text-muted-foreground">
+                <NoticeLink to="/register">Sign up</NoticeLink> or{" "}
+                <NoticeLink to="/login">log in</NoticeLink> to skip this step.
+              </p>
+              <DialogFooter>
+                <DialogClose asChild>
+                  <Button type="button" variant="outline" className="h-10 sm:h-9">
+                    Cancel
+                  </Button>
+                </DialogClose>
+                <Button
+                  type="button"
+                  className="h-10 sm:h-9"
+                  disabled={!accepted || shortenMutation.isPending}
+                  onClick={shorten}
+                >
+                  Agree &amp; Create Link
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
 
           {errorMessage && (
             <Alert
@@ -455,7 +525,7 @@ export function Home() {
         className="mx-auto flex w-full max-w-5xl flex-col gap-5"
         aria-label="Core features"
       >
-        <div className="grid gap-5 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
           {/* Bento 1: Dynamic SVG QR */}
           <article className="group flex flex-col justify-between gap-5 rounded-2xl border border-zinc-200/80 bg-white/80 p-5 shadow-xs backdrop-blur-sm transition-colors duration-200 hover:border-blue-500/40 dark:border-white/10 dark:bg-zinc-900/55 dark:hover:border-blue-400/40">
             <div

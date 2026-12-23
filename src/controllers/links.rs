@@ -91,7 +91,14 @@ pub async fn create(
                 "Authentication is required for custom slugs, titles, expiration, or click limits.",
             );
         }
-        links::Model::create_guest(&ctx.db, &params.original_url, &settings.base_url).await?
+        let terms_version = super::require_terms(params.accepted_terms_version)?;
+        links::Model::create_guest(
+            &ctx.db,
+            &params.original_url,
+            &settings.base_url,
+            terms_version,
+        )
+        .await?
     };
 
     let response = LinkResponse::from_model(&link, &settings.base_url, Utc::now());

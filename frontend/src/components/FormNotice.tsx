@@ -5,7 +5,7 @@ export function NoticeLink({
   to,
   children,
 }: {
-  to: LegalDocument["path"];
+  to: LegalDocument["path"] | "/register" | "/login";
   children: ReactNode;
 }) {
   // Keep partially completed forms (including the verification step) intact.
@@ -14,7 +14,7 @@ export function NoticeLink({
       href={to}
       target="_blank"
       rel="noopener noreferrer"
-      className="rounded-sm font-medium text-primary underline underline-offset-4 hover:decoration-2 focus-visible:ring-2"
+      className="whitespace-nowrap rounded-sm font-medium text-primary underline underline-offset-4 hover:decoration-2 focus-visible:ring-2"
     >
       {children}
       <span className="sr-only"> (opens in a new tab)</span>
@@ -22,39 +22,47 @@ export function NoticeLink({
   );
 }
 
-export function FormNotice({
-  id,
-  children,
-  action,
+export function TermsCheckbox({
+  checked,
+  onChange,
 }: {
-  id?: string;
-  children: ReactNode;
-  action?: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
 }) {
   return (
-    <p id={id} className="text-xs leading-5 text-muted-foreground">
+    <label className="flex cursor-pointer items-start gap-2.5 text-sm leading-5">
+      <input
+        type="checkbox"
+        required
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="mt-0.5 size-4 shrink-0 cursor-pointer accent-primary"
+      />
+      <span>
+        I agree to the <NoticeLink to="/terms">Terms of Use</NoticeLink> and
+        acknowledge the <NoticeLink to="/privacy">Privacy Notice</NoticeLink>.
+      </span>
+    </label>
+  );
+}
+
+export function FormNotice({ children }: { children: ReactNode }) {
+  return (
+    <p className="text-xs leading-5 text-muted-foreground">
       {children} <NoticeLink to="/privacy">Privacy Notice</NoticeLink>.
-      {action && (
-        <>
-          {" "}By selecting {action}, you agree to the{" "}
-          <NoticeLink to="/terms">Terms of Use</NoticeLink>.
-        </>
-      )}
     </p>
   );
 }
 
 export function LinkFormNotice({
   id,
-  action,
   guest = false,
 }: {
   id: string;
-  action: string;
   guest?: boolean;
 }) {
   return (
-    <FormNotice id={id} action={action}>
+    <p id={id} className="text-xs leading-5 text-muted-foreground">
       Anyone with an active link can see its full destination and title. Keep
       private information and access tokens out of both.{" "}
       {guest ? (
@@ -64,7 +72,10 @@ export function LinkFormNotice({
         </>
       ) : (
         "Shortener counts visits and estimates unique visitors."
-      )}
-    </FormNotice>
+      )}{" "}
+      <NoticeLink to="/privacy">Privacy Notice</NoticeLink>
+      {" · "}
+      <NoticeLink to="/terms">Terms of Use</NoticeLink>
+    </p>
   );
 }

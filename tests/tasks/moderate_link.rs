@@ -8,7 +8,10 @@ async fn operator_blocks_and_restores_guest_link_on_all_public_routes() {
     request::<App, _, _>(|request, ctx| async move {
         let link = request
             .post("/api/links")
-            .json(&serde_json::json!({"original_url": "https://example.com/private"}))
+            .json(&serde_json::json!({
+                "accepted_terms_version": shortener::controllers::TERMS_VERSION,
+                "original_url": "https://example.com/private"
+            }))
             .await
             .json::<LinkResponse>();
         for (action, expected) in [("block", [404, 404, 404]), ("unblock", [302, 200, 200])] {

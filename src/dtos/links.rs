@@ -58,6 +58,8 @@ impl<T: Serialize> Serialize for PatchField<T> {
 #[ts(export, export_to = "../frontend/src/bindings/")]
 pub struct CreateLinkRequest {
     pub original_url: String,
+    #[ts(optional)]
+    pub accepted_terms_version: Option<String>,
     #[serde(default)]
     #[ts(optional = nullable)]
     pub custom_slug: Option<String>,

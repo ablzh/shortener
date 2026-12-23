@@ -47,6 +47,7 @@ async fn can_create_with_password() {
         .expect("Failed to boot test application");
 
     let params = RegisterParams {
+        accepted_terms_version: None,
         email: "test@framework.com".to_string(),
         password: "1234".to_string(),
         name: "framework".to_string(),
@@ -82,6 +83,7 @@ async fn handle_create_with_password_with_duplicate() {
     let new_user = Model::create_with_password(
         &boot.app_context.db,
         &RegisterParams {
+            accepted_terms_version: None,
             email: "user1@example.com".to_string(),
             password: "1234".to_string(),
             name: "framework".to_string(),

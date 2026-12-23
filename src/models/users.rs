@@ -79,6 +79,7 @@ pub struct RegisterParams {
     pub email: String,
     pub password: String,
     pub name: String,
+    pub accepted_terms_version: Option<String>,
 }
 
 #[derive(Debug, Validate, Deserialize)]
@@ -300,6 +301,7 @@ impl Model {
             email_verification_attempts: ActiveValue::set(0),
             ..Default::default()
         }
+        .with_terms(params.accepted_terms_version.as_deref())
         .insert(&txn)
         .await?;
 
@@ -396,6 +398,14 @@ impl Model {
 }
 
 impl ActiveModel {
+    fn with_terms(mut self, version: Option<&str>) -> Self {
+        if let Some(version) = version {
+            self.terms_version = ActiveValue::Set(Some(version.to_owned()));
+            self.terms_accepted_at = ActiveValue::Set(Some(Utc::now().fixed_offset()));
+        }
+        self
+    }
+
     /// Sets the email verification information for the user and
     /// updates it in the database.
     ///
@@ -453,7 +463,10 @@ impl ActiveModel {
             hash::hash_password(&params.password).map_err(|e| ModelError::Any(e.into()))?;
         self.name = ActiveValue::Set(params.name.clone());
         self.password = ActiveValue::Set(password_hash);
-        self.update(db).await.map_err(ModelError::from)
+        self.with_terms(params.accepted_terms_version.as_deref())
+            .update(db)
+            .await
+            .map_err(ModelError::from)
     }
 
     /// Sets the information for a reset password request,
