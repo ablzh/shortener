@@ -90,11 +90,10 @@ async fn register(
         .issue_verification_otp(&ctx.db, &settings.ip_salt)
         .await?;
 
-    if ctx.environment != Environment::Production {
+    if ctx.environment == Environment::Development {
         tracing::info!(
-            email = %user.email,
             otp_code = %otp_code,
-            "issued email verification OTP (non-production)"
+            "issued email verification OTP (development)"
         );
     }
 
@@ -338,11 +337,10 @@ async fn resend_verification_email(
         .issue_verification_otp(&ctx.db, &settings.ip_salt)
         .await?;
 
-    if ctx.environment != Environment::Production {
+    if ctx.environment == Environment::Development {
         tracing::info!(
-            email = %user.email,
             otp_code = %otp_code,
-            "re-issued email verification OTP (non-production)"
+            "re-issued email verification OTP (development)"
         );
     }
 

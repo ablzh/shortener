@@ -33,27 +33,9 @@ impl Task for UserCreate {
         };
 
         // Create user with password using the same logic as register controller
-        let res = users::Model::create_with_password(&app_context.db, &register_params).await;
-
-        let user = match res {
-            Ok(user) => {
-                tracing::info!(
-                    message = "User created successfully",
-                    user_email = &register_params.email,
-                    user_pid = user.pid.to_string(),
-                    "user created via task"
-                );
-                user
-            }
-            Err(err) => {
-                tracing::error!(
-                    message = err.to_string(),
-                    user_email = &register_params.email,
-                    "could not create user via task"
-                );
-                return Err(Error::string(&format!("Failed to create user. err: {err}")));
-            }
-        };
+        let user = users::Model::create_with_password(&app_context.db, &register_params)
+            .await
+            .map_err(|err| Error::string(&format!("Failed to create user. err: {err}")))?;
 
         // Issue verification OTP (same as register controller)
         let settings = AppSettings::from_context(app_context)?;
@@ -61,39 +43,14 @@ impl Task for UserCreate {
             .into_active_model()
             .issue_verification_otp(&app_context.db, &settings.ip_salt)
             .await
-            .map_err(|err| {
-                tracing::error!(
-                    message = err.to_string(),
-                    user_email = &register_params.email,
-                    "could not set email verification"
-                );
-                Error::string("Failed to set email verification")
-            })?;
+            .map_err(|_| Error::string("Failed to set email verification"))?;
 
         // Send welcome email (same as register controller)
         AuthMailer::send_welcome(app_context, &user, &otp_code)
             .await
-            .map_err(|err| {
-                tracing::error!(
-                    message = err.to_string(),
-                    user_email = &register_params.email,
-                    "could not send welcome email"
-                );
-                Error::string("Failed to send welcome email")
-            })?;
+            .map_err(|_| Error::string("Failed to send welcome email"))?;
 
-        tracing::info!(
-            message = "User creation task completed successfully",
-            user_email = &register_params.email,
-            user_pid = user.pid.to_string(),
-            "user creation task finished"
-        );
-
-        println!("✅ User created successfully!");
-        println!("   Email: {}", user.email);
-        println!("   Name: {}", user.name);
-        println!("   PID: {}", user.pid);
-
+        println!("User created and confirmation email sent.");
         Ok(())
     }
 }

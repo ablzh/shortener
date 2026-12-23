@@ -39,6 +39,10 @@ server:
   host: '<%= get_env(name="APP_BASE_URL") %>'
   # Out of the box middleware configuration. to disable middleware you can changed the `enable` field to `false` of comment the middleware block
   middlewares:
+    # Default HTTP tracing includes full URIs (including sign-in tokens)
+    # and User-Agent. Keep application logs without those request fields.
+    logger:
+      enable: false
     fallback:
       enable: false
     # Serves the frontend build. Hashed files under `assets/` are cached

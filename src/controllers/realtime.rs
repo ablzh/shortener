@@ -33,7 +33,6 @@ pub async fn events(
                 Ok(sse_event) => yield Ok(sse_event),
                 Err(err) => {
                     tracing::error!(
-                        user_id = auth.user.id,
                         event = event.event_name(),
                         error = %err,
                         "failed to serialize realtime SSE event"

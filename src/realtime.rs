@@ -184,7 +184,6 @@ impl UserEventSubscription {
                         }
                         Err(broadcast::error::RecvError::Lagged(skipped)) => {
                             tracing::debug!(
-                                user_id = self.user_id,
                                 skipped,
                                 "realtime SSE subscriber lagged; emitting resync"
                             );

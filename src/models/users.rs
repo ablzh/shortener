@@ -185,18 +185,10 @@ impl Model {
             if expired_at >= Local::now() {
                 Ok(user)
             } else {
-                tracing::debug!(
-                    user_pid = user.pid.to_string(),
-                    token_expiration = expired_at.to_string(),
-                    "magic token expired for the user."
-                );
                 Err(ModelError::msg("magic token expired"))
             }
         } else {
-            tracing::error!(
-                user_pid = user.pid.to_string(),
-                "magic link expiration time not exists"
-            );
+            tracing::error!("missing sign-in token expiry");
             Err(ModelError::msg("expiration token not exists"))
         }
     }
@@ -221,17 +213,10 @@ impl Model {
             if sent_at + Duration::minutes(RESET_TOKEN_EXPIRATION_MIN) >= Local::now() {
                 Ok(user)
             } else {
-                tracing::debug!(
-                    user_pid = user.pid.to_string(),
-                    "reset token expired for the user."
-                );
                 Err(ModelError::msg("reset token expired"))
             }
         } else {
-            tracing::error!(
-                user_pid = user.pid.to_string(),
-                "reset token sent time does not exist"
-            );
+            tracing::error!("missing reset token issue time");
             Err(ModelError::msg("reset token sent time not exists"))
         }
     }
