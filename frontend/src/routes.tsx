@@ -9,6 +9,7 @@ import { legalPages } from "./lib/legal";
 import { Dashboard } from "./pages/Dashboard";
 import { Home } from "./pages/Home";
 import { LinkAnalytics } from "./pages/LinkAnalytics";
+import { NotFound } from "./pages/NotFound";
 import { Preview } from "./pages/Preview";
 // scaffold:imports
 
@@ -43,6 +44,7 @@ export const router = createBrowserRouter([
           // scaffold:routes
         ],
       },
+      { path: "*", element: <NotFound /> },
     ],
   },
 ]);
